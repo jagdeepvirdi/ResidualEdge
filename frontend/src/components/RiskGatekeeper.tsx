@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { PanelHeader } from './PanelHeader'
 import type { VolRow } from '../types'
@@ -56,43 +57,136 @@ function VolTable({ volRows }: { volRows: VolRow[] }) {
 }
 
 function KillSwitch({ openOrders, killArmed, onToggleKill }: { openOrders: number; killArmed: boolean; onToggleKill: () => void }) {
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [confirmInput, setConfirmInput] = useState('')
+
   const killBg = killArmed ? `linear-gradient(180deg,${C.goldLight},${C.gold})` : 'transparent'
   const killText = killArmed ? C.bgInset : C.goldLight
   const killShadow = killArmed ? '0 4px 18px rgba(240,180,41,0.45)' : 'none'
+  const canConfirm = confirmInput === 'HALT'
+
+  function handleButtonClick() {
+    if (killArmed) {
+      onToggleKill() // disarming never requires confirmation
+    } else {
+      setConfirmInput('')
+      setConfirmOpen(true)
+    }
+  }
+
+  function handleConfirm() {
+    if (!canConfirm) return
+    setConfirmOpen(false)
+    setConfirmInput('')
+    onToggleKill()
+  }
+
+  function handleCancel() {
+    setConfirmOpen(false)
+    setConfirmInput('')
+  }
 
   return (
-    <div style={{ background: C.bgCard, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-      <PanelHeader title="Kill Switch" />
-      <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14, flex: 1 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            <span style={{ fontSize: 11, color: C.textSub }}>Gross exposure</span>
-            <span style={{ fontFamily: FONT.mono, fontSize: 16, color: '#fff', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>1.92x</span>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, textAlign: 'right' }}>
-            <span style={{ fontSize: 11, color: C.textSub }}>Open orders</span>
-            <span style={{ fontFamily: FONT.mono, fontSize: 16, color: '#fff', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-              {killArmed ? 0 : openOrders}
-            </span>
+    <>
+      {/* Confirmation modal — only shown when arming */}
+      {confirmOpen && (
+        <div style={{
+          position: 'fixed', inset: 0, zIndex: 9999,
+          background: 'rgba(5,12,30,0.82)', backdropFilter: 'blur(3px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}>
+          <div style={{
+            background: C.bgCard, border: `1px solid rgba(255,107,107,0.4)`,
+            borderRadius: RADIUS.lg, padding: 28, width: 360,
+            display: 'flex', flexDirection: 'column', gap: 16,
+            boxShadow: '0 8px 40px rgba(0,0,0,0.6)',
+          }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#ff6b6b', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+              Confirm System Halt
+            </div>
+            <div style={{ fontSize: 12.5, color: C.textMuted, lineHeight: 1.65 }}>
+              This will halt all routing, cancel working orders, and flatten both strategies.
+              Type <span style={{ fontFamily: FONT.mono, color: C.textHigh, fontWeight: 700 }}>HALT</span> to confirm.
+            </div>
+            <input
+              autoFocus
+              value={confirmInput}
+              onChange={e => setConfirmInput(e.target.value.toUpperCase())}
+              onKeyDown={e => { if (e.key === 'Enter') handleConfirm(); if (e.key === 'Escape') handleCancel() }}
+              placeholder="Type HALT"
+              style={{
+                background: C.bgInset, border: `1px solid ${canConfirm ? '#ff6b6b' : 'rgba(255,255,255,0.1)'}`,
+                borderRadius: RADIUS.md, padding: '10px 12px',
+                color: C.textHigh, fontFamily: FONT.mono, fontSize: 14,
+                outline: 'none', letterSpacing: '0.12em', transition: 'border-color 0.15s',
+              }}
+            />
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                onClick={handleCancel}
+                style={{
+                  flex: 1, padding: '10px 0', borderRadius: RADIUS.md,
+                  background: 'transparent', border: `1px solid ${C.border}`,
+                  color: C.textMuted, fontWeight: 600, fontSize: 12,
+                  cursor: 'pointer', fontFamily: FONT.sans,
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirm}
+                disabled={!canConfirm}
+                style={{
+                  flex: 1, padding: '10px 0', borderRadius: RADIUS.md,
+                  background: canConfirm ? '#c0392b' : 'rgba(255,107,107,0.15)',
+                  border: 'none',
+                  color: canConfirm ? '#fff' : 'rgba(255,255,255,0.25)',
+                  fontWeight: 700, fontSize: 12,
+                  cursor: canConfirm ? 'pointer' : 'default',
+                  fontFamily: FONT.sans, transition: 'all 0.15s ease',
+                }}
+              >
+                Halt System
+              </button>
+            </div>
           </div>
         </div>
-        <div style={{ background: C.bgInset, border: `1px solid rgba(255,255,255,0.06)`, borderRadius: RADIUS.md, padding: '12px 14px', fontSize: 11.5, color: C.textMuted, lineHeight: 1.5 }}>
-          Halts all routing, cancels working orders, and flattens both strategies. Renewal cron continues.
+      )}
+
+      {/* Kill switch card */}
+      <div style={{ background: C.bgCard, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        <PanelHeader title="Kill Switch" />
+        <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14, flex: 1 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <span style={{ fontSize: 11, color: C.textSub }}>Gross exposure</span>
+              <span style={{ fontFamily: FONT.mono, fontSize: 16, color: '#fff', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>1.92x</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, textAlign: 'right' }}>
+              <span style={{ fontSize: 11, color: C.textSub }}>Open orders</span>
+              <span style={{ fontFamily: FONT.mono, fontSize: 16, color: '#fff', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                {killArmed ? 0 : openOrders}
+              </span>
+            </div>
+          </div>
+          <div style={{ background: C.bgInset, border: `1px solid rgba(255,255,255,0.06)`, borderRadius: RADIUS.md, padding: '12px 14px', fontSize: 11.5, color: C.textMuted, lineHeight: 1.5 }}>
+            Halts all routing, cancels working orders, and flattens both strategies. Renewal cron continues.
+          </div>
+          <button
+            onClick={handleButtonClick}
+            style={{
+              marginTop: 'auto', width: '100%', padding: 14, borderRadius: RADIUS.lg,
+              background: killBg, border: `1.5px solid ${C.gold}`,
+              color: killText, fontWeight: 800, fontSize: 12.5, letterSpacing: '0.08em',
+              cursor: 'pointer', textTransform: 'uppercase', transition: 'all 0.2s ease',
+              boxShadow: killShadow, fontFamily: FONT.sans,
+            }}
+          >
+            {killArmed ? 'System halted · click to resume' : 'Arm kill switch'}
+          </button>
         </div>
-        <button
-          onClick={onToggleKill}
-          style={{
-            marginTop: 'auto', width: '100%', padding: 14, borderRadius: RADIUS.lg,
-            background: killBg, border: `1.5px solid ${C.gold}`,
-            color: killText, fontWeight: 800, fontSize: 12.5, letterSpacing: '0.08em',
-            cursor: 'pointer', textTransform: 'uppercase', transition: 'all 0.2s ease',
-            boxShadow: killShadow, fontFamily: FONT.sans,
-          }}
-        >
-          {killArmed ? 'System halted · click to resume' : 'Arm kill switch'}
-        </button>
       </div>
-    </div>
+    </>
   )
 }
 

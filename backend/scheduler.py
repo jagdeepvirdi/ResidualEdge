@@ -36,20 +36,69 @@ _scheduler: BackgroundScheduler | None = None
 
 
 def job_renew_access_token() -> None:
-    """06:00 IST — renew Kite Connect access_token via Playwright TOTP."""
+    """06:00 IST — renew Kite Connect access_token via Playwright TOTP.
+
+    Retries up to 3 times with a 5-minute wait between attempts.
+    Sends a Telegram alert if all attempts fail so the operator can intervene
+    before the 09:15 morning pipeline runs against an expired token.
+    """
     log.info("[SCHEDULER] job_renew_access_token: starting")
+
+    _MAX_ATTEMPTS = 3
+    _RETRY_DELAY_S = 300  # 5 minutes
+    last_exc: Exception | None = None
+
+    for attempt in range(1, _MAX_ATTEMPTS + 1):
+        try:
+            from execution.kite_client import renew_access_token
+            from publisher import publish_event
+
+            publish_event(
+                "Token Renewal",
+                "running",
+                message=f"TOTP login starting (attempt {attempt}/{_MAX_ATTEMPTS})",
+            )
+            asyncio.run(renew_access_token())
+            publish_event("Token Renewal", "done", message="access_token refreshed")
+            log.info(
+                "[SCHEDULER] job_renew_access_token: complete (attempt %d)", attempt
+            )
+            return  # success — exit early
+
+        except Exception as exc:
+            last_exc = exc
+            log.warning(
+                "[SCHEDULER] job_renew_access_token: attempt %d/%d failed — %s",
+                attempt,
+                _MAX_ATTEMPTS,
+                exc,
+            )
+            _try_publish_error("Token Renewal", exc)
+            if attempt < _MAX_ATTEMPTS:
+                log.info(
+                    "[SCHEDULER] job_renew_access_token: retrying in %ds",
+                    _RETRY_DELAY_S,
+                )
+                time.sleep(_RETRY_DELAY_S)
+
+    # All attempts exhausted — alert operator before 09:15 pipeline fires
+    log.error(
+        "[SCHEDULER] job_renew_access_token: ALL %d attempts failed — %s",
+        _MAX_ATTEMPTS,
+        last_exc,
+    )
     try:
-        from execution.kite_client import renew_access_token
-        from publisher import publish_event
+        from notifier import send_message
 
-        publish_event("Token Renewal", "running", message="TOTP login starting")
-        asyncio.run(renew_access_token())
-        publish_event("Token Renewal", "done", message="access_token refreshed")
-        log.info("[SCHEDULER] job_renew_access_token: complete")
-
-    except Exception as exc:
-        log.error("[SCHEDULER] job_renew_access_token: FAILED — %s", exc)
-        _try_publish_error("Token Renewal", exc)
+        send_message(
+            "🚨 <b>TOKEN RENEWAL FAILED</b>\n"
+            f"All {_MAX_ATTEMPTS} TOTP login attempts exhausted.\n"
+            f"Error: {last_exc}\n"
+            "Morning pipeline at 09:15 IST will use an expired token — "
+            "<b>manual intervention required.</b>"
+        )
+    except Exception:
+        pass
 
 
 def job_morning_pipeline() -> None:
@@ -254,12 +303,40 @@ def job_coint_health_check() -> None:
 
 def _run_and_broadcast_gatekeeper() -> None:
     """Run gatekeeper over Strategy B holdings and POST results to SSE."""
+    import json
+    from pathlib import Path
+
     import config
     from risk.gatekeeper import run_gatekeeper
     from publisher import publish_gatekeeper_state
 
-    # Phase 4 will query actual B holdings; for now use top of Nifty 500 universe
-    symbols = config.NIFTY_500_UNIVERSE[:30]
+    # Load symbols from the live holdings file committed via CSV import / rebalancer.
+    # This ensures the gatekeeper checks the stocks that actually hold real capital.
+    holdings_path = Path("data/portfolios/holdings_b.json")
+    symbols: list[str] = []
+    if holdings_path.exists():
+        try:
+            with open(holdings_path, "r", encoding="utf-8") as f:
+                holdings = json.load(f)
+            symbols = [h.get("tkr", "") for h in holdings if h.get("tkr")]
+        except Exception as exc:
+            log.warning(
+                "_run_and_broadcast_gatekeeper: could not read holdings_b.json — %s",
+                exc,
+            )
+
+    if not symbols:
+        log.warning(
+            "_run_and_broadcast_gatekeeper: holdings_b.json empty or missing — "
+            "falling back to top-30 Nifty 500 universe"
+        )
+        symbols = config.NIFTY_500_UNIVERSE[:30]
+
+    log.info(
+        "_run_and_broadcast_gatekeeper: checking %d symbols from %s",
+        len(symbols),
+        "holdings_b.json" if holdings_path.exists() else "universe fallback",
+    )
     results = run_gatekeeper(symbols)
     publish_gatekeeper_state(results)
 

@@ -24,9 +24,9 @@
 
 These are correctness and safety failures affecting live capital. No new feature work until all three are resolved.
 
-- [ ] **Fix Risk Gatekeeper to query actual Strategy B holdings.** `backend/scheduler.py:263` — replace `config.NIFTY_500_UNIVERSE[:30]` with a live query to the `strategy_b_holdings` table. Currently the gatekeeper checks 30 random Nifty 500 stocks, NOT the actual live holdings. Live capital is unprotected. (ISSUE-050, ACTION-001)
-- [ ] **Add Kill Switch confirmation dialog.** `frontend/src/components/RiskGatekeeper.tsx:82` — a single click currently halts both strategies immediately. Add a modal requiring the user to type "HALT" before the kill is armed. (ISSUE-051, ACTION-002)
-- [ ] **Add TOTP renewal retry + Telegram failure alert.** `backend/scheduler.py:38-53` — if `job_renew_access_token` fails at 06:00, the 09:15 morning pipeline runs against an expired token and all order routing silently fails. Add 3× retry at 5-minute intervals; push a Telegram alert on final failure. (MISSING-002, ACTION-003)
+- [x] **Fix Risk Gatekeeper to query actual Strategy B holdings.** `backend/scheduler.py:263` — replace `config.NIFTY_500_UNIVERSE[:30]` with a live query to the `strategy_b_holdings` table. Currently the gatekeeper checks 30 random Nifty 500 stocks, NOT the actual live holdings. Live capital is unprotected. (ISSUE-050, ACTION-001)
+- [x] **Add Kill Switch confirmation dialog.** `frontend/src/components/RiskGatekeeper.tsx:82` — a single click currently halts both strategies immediately. Add a modal requiring the user to type "HALT" before the kill is armed. (ISSUE-051, ACTION-002)
+- [x] **Add TOTP renewal retry + Telegram failure alert.** `backend/scheduler.py:38-53` — if `job_renew_access_token` fails at 06:00, the 09:15 morning pipeline runs against an expired token and all order routing silently fails. Add 3× retry at 5-minute intervals; push a Telegram alert on final failure. (MISSING-002, ACTION-003)
 
 ---
 
