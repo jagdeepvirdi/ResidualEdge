@@ -20,6 +20,71 @@
 
 ---
 
+## 2026-06-21 — Data Foundation: Universe Loader, Fundamentals & OHLCV Backfill
+
+### What changed
+
+**`backend/ingestion/equity_universe.py`**
+- Ported `download_constituent_list()`, `parse_constituent_csv()`, `refresh_from_niftyindices()` from QuantCru project
+- Live Nifty 500 constituent list downloaded from niftyindices.com (replaces stale ~350-symbol hardcoded list)
+- EQ series filter + DUMMY row skip; caches to `data/indices/{index}.csv`
+- Wired into `scheduler.job_morning_pipeline()`
+
+**`backend/ingestion/ohlcv_fetcher.py`**
+- `_download_with_retry()`: 429-aware retry — 30s base delay for rate-limit signals vs 2s for generic errors
+- `fetch_nse_universe()`: switched from hardcoded 730-day window to `config.DATA_START_DATE`
+- `fetch_fundamentals()`: extended with 9 new fields (market_cap, price_to_book, dividend_yield, revenue_growth, net_margin, ebitda_margin, week52_high, week52_low, beta_1y)
+- `_404_SIGNALS` + `_YF_SYMBOL_OVERRIDES`: 404s demoted to INFO log; known bad symbols skipped or remapped
+  - `TATAMOTORS` → `TMCV.NS` (Tata Motors demerger; CV division on Yahoo Finance)
+  - `ZOMATO` → `ETERNAL.NS` (rebranded to Eternal Limited)
+  - `LTIM`, `VIDEOCONIND`, `RPOWER` → None (YF has no data; silently skipped)
+
+**`backend/db/models.py`**
+- `fundamentals` table: 9 new columns added
+
+**`backend/migrations/versions/a3f2c1d8e9b4_add_extended_fundamentals_columns.py`** (new)
+- Alembic migration for the 9 new fundamentals columns; `down_revision = fb91ba8dd16c`
+
+**`backend/config.py`**
+- `DATA_START_DATE` default changed from 2016-01-01 → 2015-01-01 (covers COVID crash Feb–Mar 2020)
+
+**`backend/.env`**
+- `DATA_START_DATE` updated from 2016-01-01 → 2015-01-01 (was overriding config default)
+
+**`backend/requirements.txt`**
+- Added `requests>=2.32.0`
+
+**`backend/sse_server.py`**
+- `GET /api/universe` endpoint: returns all stocks with latest fundamentals via MAX(trade_date) subquery; supports `sector` and `search` query params
+
+**`frontend/src/components/UniversePanel.tsx`** (new)
+- Sortable/filterable stock browser: 11 columns, color-coded ratio thresholds, sector dropdown, text search, DLIST badge, 50/page pagination
+
+**`frontend/src/components/TopNav.tsx`**
+- Added 'Universe' tab
+
+**`frontend/src/App.tsx`**
+- Universe tab wired to UniversePanel inside ErrorBoundary
+
+### What works right now
+- `/api/universe` returns 62 stocks; 60 have real fundamentals (fetched today)
+- Universe tab in dashboard shows sortable table with PE, P/B, ROE, D/E, Net Margin, EBITDA Margin, Div Yield, Revenue Growth, 52W range, Beta, MCap
+- TATAMOTORS shows PE=48.8, MCap=₹1,48,036 Cr (via TMCV.NS)
+- ZOMATO shows PE=659.6, MCap=₹2,42,581 Cr (via ETERNAL.NS)
+- `ohlcv_raw`: 772,933 rows across 305 symbols, 2015-01-01 → 2026-06-19
+- Total DB: **908,263 rows** across all tables
+
+### What's next
+- Expand Nifty 500 universe: run `refresh_from_niftyindices()` to pull current live constituent list, then `fetch_nse_universe()` to backfill OHLCV for all ~500 symbols
+- Strategy A/B backtests can now run against 10+ years of data including COVID crash
+- Strategy E cointegration: re-run `scan_pairs()` with fuller price history for better p-value stability
+
+### Blockers
+- LTIM (LTIMindtree): Yahoo Finance API returns 404 for LTIM.NS — post-merger entity not yet indexed. No alternative ticker found.
+- ~62 symbols in Nifty 500 list have stale NSE names (old KPIT, BIRLASOFT, AMARARAJA, HDFC pre-merger etc.) — these return 0 OHLCV rows. Need periodic symbol audit against live niftyindices CSV.
+
+---
+
 ## 2026-06-16 — Phase 0: Frontend Foundation (scaffold)
 
 ### What changed

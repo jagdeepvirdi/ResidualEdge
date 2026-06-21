@@ -1,10 +1,10 @@
 {
-  "last_updated": "2026-06-20 01:56:38",
+  "last_updated": "2026-06-21 21:18:21",
   "leaderboard": [
     {
       "symbol": "TATAPOWER",
-      "filing_date": "2026-06-20",
-      "filing_name": "TATAPOWER_announcement_1_2026-06-20.txt",
+      "filing_date": "2026-06-21",
+      "filing_name": "TATAPOWER_announcement_1_2026-06-21.txt",
       "datacenter_exposure": true,
       "capacity_mw_announced": 250,
       "order_book_cr": 18000.0,
@@ -17,8 +17,8 @@
     },
     {
       "symbol": "ABB",
-      "filing_date": "2026-06-20",
-      "filing_name": "ABB_announcement_1_2026-06-20.txt",
+      "filing_date": "2026-06-21",
+      "filing_name": "ABB_announcement_1_2026-06-21.txt",
       "datacenter_exposure": true,
       "capacity_mw_announced": 120,
       "order_book_cr": 150.0,
@@ -30,51 +30,37 @@
       "text_evidence": "Successfully commissioned 120MW substation connection grid for hyperscaler facility in Mumbai"
     },
     {
-      "symbol": "KEC",
-      "filing_date": "2026-06-20",
-      "filing_name": "KEC_announcement_1_2026-06-20.txt",
-      "datacenter_exposure": true,
-      "capacity_mw_announced": 0,
-      "order_book_cr": 1025.0,
-      "bottleneck_category": "Transmission",
-      "confidence_score": 0.85,
-      "pe_ratio": 25.0,
-      "infrastructure_score": 23.0,
-      "hype_risk": false,
-      "text_evidence": "KEC International has been awarded new orders of INR 1,025 Crores across power transmission and distribution projects in India, reinforcing structural growth in grid transmission lines"
-    },
-    {
-      "symbol": "BHEL",
-      "filing_date": "2026-06-20",
-      "filing_name": "BHEL_announcement_1_2026-06-20.txt",
-      "datacenter_exposure": true,
-      "capacity_mw_announced": 0,
-      "order_book_cr": 450.0,
-      "bottleneck_category": "Transmission",
-      "confidence_score": 0.85,
-      "pe_ratio": 45.0,
-      "infrastructure_score": 12.78,
-      "hype_risk": false,
-      "text_evidence": "Bharat Heavy Electricals Limited has won a major order worth INR 450 Crores from a leading data center operator for high-density power supply grid transformers"
-    },
-    {
       "symbol": "SIEMENS",
-      "filing_date": "2026-06-20",
-      "filing_name": "SIEMENS_announcement_1_2026-06-20.txt",
+      "filing_date": "2026-06-21",
+      "filing_name": "SIEMENS_announcement_1_2026-06-21.txt",
       "datacenter_exposure": true,
       "capacity_mw_announced": 0,
       "order_book_cr": 950.0,
       "bottleneck_category": "Transmission",
       "confidence_score": 0.85,
       "pe_ratio": 65.0,
-      "infrastructure_score": 8.85,
+      "infrastructure_score": 36.54,
       "hype_risk": false,
       "text_evidence": "Siemens India wins orders worth INR 950 Crores for high-voltage substations and digital grid infrastructure"
     },
     {
+      "symbol": "KEC",
+      "filing_date": "2026-06-21",
+      "filing_name": "KEC_announcement_1_2026-06-21.txt",
+      "datacenter_exposure": true,
+      "capacity_mw_announced": 0,
+      "order_book_cr": 1025.0,
+      "bottleneck_category": "Transmission",
+      "confidence_score": 0.85,
+      "pe_ratio": 25.0,
+      "infrastructure_score": 20.0,
+      "hype_risk": false,
+      "text_evidence": "KEC International has been awarded new orders of INR 1,025 Crores across power transmission and distribution projects in India, reinforcing structural growth in grid transmission lines"
+    },
+    {
       "symbol": "SUZLON",
-      "filing_date": "2026-06-20",
-      "filing_name": "SUZLON_announcement_1_2026-06-20.txt",
+      "filing_date": "2026-06-21",
+      "filing_name": "SUZLON_announcement_1_2026-06-21.txt",
       "datacenter_exposure": false,
       "capacity_mw_announced": 0,
       "order_book_cr": 8500.0,
@@ -84,6 +70,20 @@
       "infrastructure_score": 6.05,
       "hype_risk": false,
       "text_evidence": "Suzlon Energy reports 45% YoY increase in order book to INR 8,500 Crores"
+    },
+    {
+      "symbol": "BHEL",
+      "filing_date": "2026-06-21",
+      "filing_name": "BHEL_announcement_1_2026-06-21.txt",
+      "datacenter_exposure": true,
+      "capacity_mw_announced": 0,
+      "order_book_cr": 450.0,
+      "bottleneck_category": "Transmission",
+      "confidence_score": 0.85,
+      "pe_ratio": 45.0,
+      "infrastructure_score": 0.42,
+      "hype_risk": false,
+      "text_evidence": "Bharat Heavy Electricals Limited has won a major order worth INR 450 Crores from a leading data center operator for high-density power supply grid transformers"
     }
   ]
 }

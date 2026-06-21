@@ -1,0 +1,44 @@
+[
+  {
+    "pair_id": "JINDALSTEL_TATASTEEL",
+    "p_value": 1.0,
+    "is_healthy": false,
+    "checked_at": "2026-06-21"
+  },
+  {
+    "pair_id": "BANKBARODA_CANBK",
+    "p_value": 1.0,
+    "is_healthy": false,
+    "checked_at": "2026-06-21"
+  },
+  {
+    "pair_id": "JINDALSTEL_SAIL",
+    "p_value": 1.0,
+    "is_healthy": false,
+    "checked_at": "2026-06-21"
+  },
+  {
+    "pair_id": "IRCON_IRFC",
+    "p_value": 1.0,
+    "is_healthy": false,
+    "checked_at": "2026-06-21"
+  },
+  {
+    "pair_id": "BANKINDIA_SBIN",
+    "p_value": 1.0,
+    "is_healthy": false,
+    "checked_at": "2026-06-21"
+  },
+  {
+    "pair_id": "IRCON_RVNL",
+    "p_value": 1.0,
+    "is_healthy": false,
+    "checked_at": "2026-06-21"
+  },
+  {
+    "pair_id": "NMDC_TATASTEEL",
+    "p_value": 1.0,
+    "is_healthy": false,
+    "checked_at": "2026-06-21"
+  }
+]

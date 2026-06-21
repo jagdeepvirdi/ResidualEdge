@@ -29,6 +29,9 @@ backend/data/.kite_access_token
 **/data/cache/
 **/data/logs/
 **/data/strategy_c/
+**/data/raw/
+backend/logs/
+research/
 
 # Frontend
 frontend/node_modules/
