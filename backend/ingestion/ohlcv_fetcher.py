@@ -469,12 +469,20 @@ def fetch_fundamentals(
     Fetch key fundamental metrics for every symbol in the equities table.
 
     Metrics via yfinance ticker.info:
-      ROE          — returnOnEquity (fraction, e.g. 0.18 = 18%)
-      D/E ratio    — debtToEquity
-      P/E ratio    — trailingPE
-      FCF yield    — freeCashflow / marketCap
-      Promoter %   — heldPercentInsiders (best proxy from yfinance for NSE)
-      EPS growth   — earningsGrowth (YoY proxy; 5Y CAGR not directly available)
+      ROE            — returnOnEquity (fraction)
+      D/E ratio      — debtToEquity
+      P/E ratio      — trailingPE
+      FCF yield      — freeCashflow / marketCap
+      Promoter %     — heldPercentInsiders (best proxy for NSE)
+      EPS growth     — earningsGrowth (YoY proxy)
+      Market cap     — marketCap (INR absolute; ÷1e7 = ₹Cr)
+      Price/Book     — priceToBook
+      Dividend yield — dividendYield (fraction)
+      Revenue growth — revenueGrowth (YoY fraction)
+      Net margin     — profitMargins (fraction)
+      EBITDA margin  — ebitdaMargins (fraction)
+      52W high/low   — fiftyTwoWeekHigh / fiftyTwoWeekLow (INR)
+      Beta 1Y        — beta
 
     Upserts one row per (symbol, today) into the fundamentals table.
     """
@@ -510,7 +518,16 @@ def fetch_fundamentals(
                 "pe_ratio": info.get("trailingPE"),
                 "fcf_yield": fcf_yield_val,
                 "promoter_pct": info.get("heldPercentInsiders"),
-                "eps_growth_5y": info.get("earningsGrowth"),  # YoY proxy
+                "eps_growth_5y": info.get("earningsGrowth"),
+                "market_cap": int(mktcap) if mktcap else None,
+                "price_to_book": info.get("priceToBook"),
+                "dividend_yield": info.get("dividendYield"),
+                "revenue_growth": info.get("revenueGrowth"),
+                "net_margin": info.get("profitMargins"),
+                "ebitda_margin": info.get("ebitdaMargins"),
+                "week52_high": info.get("fiftyTwoWeekHigh"),
+                "week52_low": info.get("fiftyTwoWeekLow"),
+                "beta_1y": info.get("beta"),
                 "fetched_at": now,
             }
 
@@ -527,6 +544,15 @@ def fetch_fundamentals(
                         "fcf_yield",
                         "promoter_pct",
                         "eps_growth_5y",
+                        "market_cap",
+                        "price_to_book",
+                        "dividend_yield",
+                        "revenue_growth",
+                        "net_margin",
+                        "ebitda_margin",
+                        "week52_high",
+                        "week52_low",
+                        "beta_1y",
                         "fetched_at",
                     ],
                 )

@@ -820,6 +820,118 @@ async def get_fm_overlays():
         return {"gate_passed": False, "pairs": {}}
 
 
+@app.get("/api/universe")
+async def get_universe(sector: str = "", search: str = ""):
+    """
+    Return all equities joined with their latest fundamentals.
+    Optional query params: sector (exact match), search (symbol/name substring).
+    """
+    try:
+        from sqlalchemy import func, select
+
+        from db.connection import get_engine
+        from db.models import equities, fundamentals
+
+        engine = get_engine()
+        with engine.connect() as conn:
+            latest_date = (
+                select(
+                    fundamentals.c.symbol,
+                    func.max(fundamentals.c.trade_date).label("max_date"),
+                )
+                .group_by(fundamentals.c.symbol)
+                .subquery()
+            )
+            latest_fund = (
+                select(fundamentals)
+                .join(
+                    latest_date,
+                    (fundamentals.c.symbol == latest_date.c.symbol)
+                    & (fundamentals.c.trade_date == latest_date.c.max_date),
+                )
+                .subquery()
+            )
+            q = select(
+                equities.c.symbol,
+                equities.c.name,
+                equities.c.sector,
+                equities.c.industry,
+                equities.c.is_active,
+                equities.c.isin,
+                latest_fund.c.pe_ratio,
+                latest_fund.c.price_to_book,
+                latest_fund.c.roe,
+                latest_fund.c.de_ratio,
+                latest_fund.c.net_margin,
+                latest_fund.c.ebitda_margin,
+                latest_fund.c.dividend_yield,
+                latest_fund.c.fcf_yield,
+                latest_fund.c.revenue_growth,
+                latest_fund.c.eps_growth_5y,
+                latest_fund.c.promoter_pct,
+                latest_fund.c.market_cap,
+                latest_fund.c.beta_1y,
+                latest_fund.c.week52_high,
+                latest_fund.c.week52_low,
+                latest_fund.c.trade_date.label("fundamentals_date"),
+            ).outerjoin(latest_fund, equities.c.symbol == latest_fund.c.symbol)
+
+            if sector:
+                q = q.where(
+                    (equities.c.sector == sector) | (equities.c.industry == sector)
+                )
+
+            rows = conn.execute(q).fetchall()
+
+        def _f(v: object) -> float | None:
+            return float(v) if v is not None else None
+
+        stocks = []
+        for r in rows:
+            sym = r.symbol
+            if (
+                search
+                and search.lower() not in sym.lower()
+                and search.lower() not in (r.name or "").lower()
+            ):
+                continue
+            stocks.append(
+                {
+                    "symbol": sym,
+                    "name": r.name or "",
+                    "sector": r.sector or "",
+                    "industry": r.industry or "",
+                    "is_active": bool(r.is_active),
+                    "isin": r.isin or "",
+                    "pe_ratio": _f(r.pe_ratio),
+                    "price_to_book": _f(r.price_to_book),
+                    "roe": _f(r.roe),
+                    "de_ratio": _f(r.de_ratio),
+                    "net_margin": _f(r.net_margin),
+                    "ebitda_margin": _f(r.ebitda_margin),
+                    "dividend_yield": _f(r.dividend_yield),
+                    "fcf_yield": _f(r.fcf_yield),
+                    "revenue_growth": _f(r.revenue_growth),
+                    "eps_growth_5y": _f(r.eps_growth_5y),
+                    "promoter_pct": _f(r.promoter_pct),
+                    "market_cap": _f(r.market_cap),
+                    "beta_1y": _f(r.beta_1y),
+                    "week52_high": _f(r.week52_high),
+                    "week52_low": _f(r.week52_low),
+                    "fundamentals_date": str(r.fundamentals_date)
+                    if r.fundamentals_date
+                    else None,
+                }
+            )
+
+        stocks.sort(key=lambda s: (not s["is_active"], -(s["market_cap"] or 0)))
+        return {"count": len(stocks), "stocks": stocks}
+
+    except Exception as exc:
+        log.error("GET /api/universe failed: %s", exc)
+        return {"count": 0, "stocks": [], "error": str(exc)}
+
+
 @app.get("/health")
 async def health():
     return {

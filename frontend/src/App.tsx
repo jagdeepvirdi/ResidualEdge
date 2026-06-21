@@ -25,6 +25,7 @@ import { StrategyEPanel } from './components/StrategyEPanel'
 import { StockIntelPanel } from './components/StockIntelPanel'
 import { SchedulerStatusCard } from './components/SchedulerStatusCard'
 import { PortfolioPanel } from './components/PortfolioPanel'
+import { UniversePanel } from './components/UniversePanel'
 import type {
   PipelineEvent, ScatterPoint, PairRow, Holding, DividendRow,
   BacktestState, LogEntry, VolRow, OvbFlag, StrategyEState, CoIntHealthState,
@@ -408,6 +409,13 @@ export default function App() {
               strategyEState={strategyEState}
               logs={logState.logs}
             />
+          </ErrorBoundary>
+        )}
+
+        {/* Universe tab */}
+        {t === 'Universe' && (
+          <ErrorBoundary>
+            <UniversePanel />
           </ErrorBoundary>
         )}
 
