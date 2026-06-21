@@ -179,6 +179,12 @@ def fetch_corporate_actions() -> int:
     now = datetime.now(tz=timezone.utc)
 
     for nse_sym, yf_sym in sym_map:
+        if nse_sym in _YF_SYMBOL_OVERRIDES:
+            alt = _YF_SYMBOL_OVERRIDES[nse_sym]
+            if alt is None:
+                continue
+            yf_sym = alt
+
         rows: list[dict] = []
 
         try:
@@ -225,7 +231,13 @@ def fetch_corporate_actions() -> int:
                 log.warning("Splits fetch failed for %s: %s", yf_sym, exc)
 
         except Exception as exc:
-            log.warning("Ticker init failed for %s: %s", yf_sym, exc)
+            msg = str(exc)
+            if any(k in msg for k in _404_SIGNALS):
+                log.info(
+                    "Symbol not found in Yahoo Finance (renamed/delisted?): %s", yf_sym
+                )
+            else:
+                log.warning("Ticker init failed for %s: %s", yf_sym, exc)
             continue
 
         if rows:
@@ -251,6 +263,16 @@ _UNIVERSE_RETRY_MAX = 3
 _UNIVERSE_RETRY_BASE_DELAY = 2.0  # seconds for generic errors; doubles each retry
 _RATE_LIMIT_BASE_DELAY = 30.0  # seconds for 429 / rate-limit errors; doubles each retry
 _RATE_LIMIT_SIGNALS = ("RateLimit", "429", "Too Many", "rate limit", "rate_limit")
+_404_SIGNALS = ("404", "Not Found", "Quote not found")
+
+# NSE symbols that yfinance cannot resolve — map to None to skip entirely,
+# or to a replacement ticker string to use instead of "<NSE>.NS".
+# Add entries here whenever a stock is renamed, delisted, or uses a different
+# Yahoo Finance identifier than the standard "<NSE_SYMBOL>.NS" form.
+_YF_SYMBOL_OVERRIDES: dict[str, str | None] = {
+    "VIDEOCONIND": None,  # Videocon Industries — under IBC, suspended/delisted
+    "RPOWER": None,  # Reliance Power — long-term trading suspension periods
+}
 
 
 def _download_with_retry(
@@ -502,6 +524,18 @@ def fetch_fundamentals(
     n = len(sym_map)
 
     for i, (nse_sym, yf_sym) in enumerate(sym_map):
+        # Apply symbol overrides: None = skip; str = use alternative ticker
+        if nse_sym in _YF_SYMBOL_OVERRIDES:
+            alt = _YF_SYMBOL_OVERRIDES[nse_sym]
+            if alt is None:
+                log.debug(
+                    "Skipping %s — known yfinance skip (delisted/suspended)", nse_sym
+                )
+                if progress_cb:
+                    progress_cb(i + 1, n)
+                continue
+            yf_sym = alt
+
         try:
             t = yf.Ticker(yf_sym, session=session)
             info = t.info or {}
@@ -559,7 +593,19 @@ def fetch_fundamentals(
             total += 1
 
         except Exception as exc:
-            log.warning("Fundamentals fetch failed for %s: %s", yf_sym, exc)
+            msg = str(exc)
+            if any(k in msg for k in _404_SIGNALS):
+                log.info(
+                    "Symbol not found in Yahoo Finance (renamed/delisted?): %s — %s",
+                    yf_sym,
+                    msg[:120],
+                )
+            elif any(k in msg for k in _RATE_LIMIT_SIGNALS):
+                log.warning(
+                    "Rate-limited fetching fundamentals for %s — skipping", yf_sym
+                )
+            else:
+                log.warning("Fundamentals fetch failed for %s: %s", yf_sym, exc)
 
         if progress_cb:
             progress_cb(i + 1, n)
