@@ -244,7 +244,7 @@ def fetch_corporate_actions() -> int:
 
 
 # ---------------------------------------------------------------------------
-# 1-A: NSE bulk OHLCV downloader (2-year window, retry/backoff)
+# 1-A: NSE bulk OHLCV downloader (DATA_START_DATE → today, retry/backoff)
 # ---------------------------------------------------------------------------
 
 _UNIVERSE_RETRY_MAX = 3
@@ -330,7 +330,7 @@ def fetch_nse_universe(
     progress_cb: Callable[[int, int], None] | None = None,
 ) -> int:
     """
-    Download 2-year daily OHLCV for every symbol in the NIFTY_500_UNIVERSE constant.
+    Download daily OHLCV from DATA_START_DATE (default 2015-01-01) for every symbol in the equities table.
 
     Steps:
     1. Ensure all universe symbols are present in the equities table.
@@ -351,13 +351,8 @@ def fetch_nse_universe(
         publish_event("NSE Universe Fetch", "error", message="no symbols found")
         return 0
 
-    # 2-year window (≈500 trading days → well above the 200-row smoke-test threshold)
-    from datetime import timedelta
-
-    end_dt = date.today()
-    start_dt = end_dt - timedelta(days=730)
-    start = start_dt.isoformat()
-    end = end_dt.isoformat()
+    start = config.DATA_START_DATE  # 2015-01-01 by default — covers COVID drawdown
+    end = _end_date()
 
     session = get_session()
     batch_size = config.YFINANCE_BATCH_SIZE
