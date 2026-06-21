@@ -375,26 +375,15 @@ Each strategy panel gets a slim context row below its header bar. Collapsed by d
 
 ---
 
-## Priority 10 — Personal Wealth Layer
+## Priority 10 — Portfolio View
 
-*Financial context beyond the trading strategies. Strategy B capital ledger (Priority 2-D) tracks portfolio value; this layer adds liabilities, cashflow, and multi-currency assets to give a complete net-worth picture. User is based in Bangkok with income and assets in both INR and THB.*
+*Cross-strategy portfolio summary. This project is market analysis and strategy research only — no personal wealth, liabilities, or cashflow tracking. The Portfolio tab shows which strategy is holding which stock, how much each strategy is making, and a unified activity log.*
 
-### 10-A: True Net Worth (Liability Tracker)
-
-- [ ] `data/config/liabilities.json`: `{name, type (loan/mortgage/credit), outstanding_inr, emi_inr, interest_rate_pct, end_date}`. API: `GET/POST/PUT/DELETE /api/liabilities`.
-- [ ] **True Net Worth card** on Overview tab: `Portfolio value + other assets − liabilities` shown as the primary wealth figure above the strategy breakdown. Strategy B capital ledger continues showing gross portfolio value; this card shows the full picture.
-- [ ] Liability list below the card: outstanding / EMI / interest per entry; totals row.
-
-### 10-B: Portfolio Rebalancer
-
-- [ ] New `RebalancerPanel.tsx` sub-tab within Strategy B: given a target sector/asset-class allocation, compare to current holdings and display delta ("Buy X more of Y", "Reduce Z by N%"). Factor in Macro sector labels from Priority 6-A where available.
-- [ ] `GET /api/strategy_b/rebalance?target={json}` → returns buy/sell deltas. No order placement — advisory only.
-
-### 10-C: Cashflow Tracker
-
-- [ ] `data/config/cashflow_india.json` and `data/config/cashflow_thailand.json`: `{month, income, expenses: {category: amount}, savings}`. API: `GET/POST /api/cashflow/{country}/{year_month}`.
-- [ ] **Cashflow tab** in `NAV_TABS`: sub-tabs India (INR) / Thailand (THB). Monthly expense log, subscription tracker, savings rate chart.
-- [ ] **Thailand assets sub-panel** within the THB sub-tab: Thai bank savings, FDs, SET-listed stocks, gold — stored in THB; show INR equivalent using live USD/THB/INR rates from a free FX API (key in `.env`, skip gracefully if absent).
+- [x] **Portfolio tab** in `NAV_TABS` (replaces any personal finance scope). Component: `frontend/src/components/PortfolioPanel.tsx`.
+- [x] **Strategy allocation grid**: one card per strategy (A/B/C/D/E) — type badge, capital deployed / notional, P&L, key stats.
+- [x] **Strategy B holdings detail table**: stock, EN score, weight, qty, avg buy, last price, ₹ invested, ₹ current value, P&L, Half-Kelly — with footer totals.
+- [x] **Strategy E active paper positions table**: pair, side, entry/current z-score, paper P&L, status. Only shown when positions exist.
+- [x] **Unified strategy activity log**: scrollable log feed (newest first) across all strategy pipelines.
 
 ---
 

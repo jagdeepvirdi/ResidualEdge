@@ -24,6 +24,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { StrategyEPanel } from './components/StrategyEPanel'
 import { StockIntelPanel } from './components/StockIntelPanel'
 import { SchedulerStatusCard } from './components/SchedulerStatusCard'
+import { PortfolioPanel } from './components/PortfolioPanel'
 import type {
   PipelineEvent, ScatterPoint, PairRow, Holding, DividendRow,
   BacktestState, LogEntry, VolRow, OvbFlag, StrategyEState, CoIntHealthState
@@ -378,6 +379,24 @@ export default function App() {
               pnl_a={strategyState.pnl_a}
               pnl_b={strategyState.pnl_b}
               capital_b={strategyState.capital}
+            />
+          </ErrorBoundary>
+        )}
+
+        {/* Portfolio tab */}
+        {t === 'Portfolio' && (
+          <ErrorBoundary>
+            <PortfolioPanel
+              holdings={strategyState.holdings}
+              capital={strategyState.capital}
+              unrealised_pnl={strategyState.unrealised_pnl}
+              pnl_a={strategyState.pnl_a}
+              pnl_b={strategyState.pnl_b}
+              n_outliers={strategyState.n_outliers}
+              n_symbols={strategyState.n_symbols}
+              beta={tickState.beta}
+              strategyEState={strategyEState}
+              logs={logState.logs}
             />
           </ErrorBoundary>
         )}

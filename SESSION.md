@@ -870,6 +870,78 @@ None.
 
 ---
 
+## 2026-06-21 — Priority 10: Portfolio View (replaces WealthView Pro scope)
+
+### What changed
+Removed all personal wealth/finance content (imported from WealthView Pro project — wrong project).
+
+**Deleted:** `backend/routes/wealth.py`, `data/config/liabilities.json`, `data/config/cashflow_india.json`, `data/config/cashflow_thailand.json`, `data/config/thailand_assets.json`, `frontend/src/components/NetWorthCard.tsx`, `frontend/src/components/RebalancerPanel.tsx`, `frontend/src/components/CashflowPanel.tsx`
+
+**Created:** `frontend/src/components/PortfolioPanel.tsx` — cross-strategy portfolio view:
+- Strategy allocation grid: one card per strategy (A/B/C/D/E) showing type, capital, P&L, key stats
+- Strategy B full holdings table (the only real-capital strategy): stock, score, weight, qty, prices, ₹ invested / ₹ value / P&L / ½ Kelly — totals row
+- Strategy E active paper positions table (when positions exist)
+- Unified strategy activity log (scrollable, newest first)
+
+**Modified:**
+- `frontend/src/components/TopNav.tsx` — replaced 'Cashflow' with 'Portfolio' tab
+- `frontend/src/App.tsx` — removed NetWorthCard/CashflowPanel, added PortfolioPanel wired to all strategy state
+- `frontend/src/components/StrategyBPanel.tsx` — removed RebalancerPanel sub-tab
+- `backend/sse_server.py` — removed wealth router; CORS reverted to GET/POST
+- `backend/routes/portfolio.py` — removed rebalance endpoint
+- `frontend/src/types.ts` — removed personal wealth types
+
+### What's next
+Priority 11: Foundation Model Forecast Overlays (gate-dependent).
+
+### Blockers
+None. Frontend TypeScript: 0 errors.
+
+---
+
+## 2026-06-21 — Priority 10 (REVERTED — wrong project scope)
+
+### What changed
+
+**New backend files:**
+- `backend/routes/wealth.py` — CRUD API for liabilities, cashflow, Thailand assets, FX rate, and True Net Worth computation. CORS updated to allow PUT/DELETE. Mounted as `wealth_router` in `sse_server.py`.
+
+**New/modified data files:**
+- `data/config/liabilities.json` — seed `[]`
+- `data/config/cashflow_india.json` / `cashflow_thailand.json` — seed monthly templates
+- `data/config/thailand_assets.json` — seed structure for bank savings, FDs, SET stocks, gold
+
+**Modified backend files:**
+- `backend/routes/portfolio.py` — added `GET /api/strategy_b/rebalance?target={}` advisory rebalancer; reads macro sector labels from `sector_regime.json`
+- `backend/sse_server.py` — mounted `wealth_router`; CORS updated to include PUT/DELETE
+
+**New frontend components:**
+- `frontend/src/components/NetWorthCard.tsx` — True Net Worth card on Overview tab: portfolio + Thailand assets − liabilities; live FX badge; liability list with totals
+- `frontend/src/components/RebalancerPanel.tsx` — advisory sector rebalancer; target allocation editor, delta table with BUY/REDUCE/HOLD actions and macro regime labels
+- `frontend/src/components/CashflowPanel.tsx` — Cashflow tab with India/Thailand sub-tabs; monthly income/expense editor; savings rate bar; Thailand assets panel (bank, FDs, SET stocks, gold with THB→INR); Liability CRUD manager
+
+**Modified frontend files:**
+- `frontend/src/types.ts` — added `Liability`, `CashflowMonth`, `ThailandAssets`, `NetWorth`, `RebalanceRow` interfaces
+- `frontend/src/components/TopNav.tsx` — added 'Cashflow' tab (now 12 tabs)
+- `frontend/src/components/StrategyBPanel.tsx` — added Holdings / Rebalancer sub-tab switcher; imports `RebalancerPanel`
+- `frontend/src/App.tsx` — imports `NetWorthCard` (rendered top of Overview), `CashflowPanel` (Cashflow tab)
+- `frontend/src/vite-env.d.ts` — created missing Vite ambient types file (fixed pre-existing `import.meta.env` TS errors)
+
+### What works right now
+- Overview shows True Net Worth card above strategy panels; reads liabilities live from backend
+- Strategy B → Rebalancer sub-tab: set target sector %, compute deltas with macro labels
+- Cashflow tab → India (INR monthly log + savings rate) / Thailand (THB log + assets panel + FX rate) / Liabilities (CRUD)
+- FX rate from `open.er-api.com` (free, no key); graceful fallback to ₹2.35/THB
+- Frontend TypeScript: 0 errors. All Priority 10 TASKS.md checkboxes ticked.
+
+### What's next
+- Priority 11: Foundation Model Forecast Overlays (gate-dependent — run `fm_backtest_gate.py` first)
+
+### Blockers
+None.
+
+---
+
 ## 2026-06-21 — Priority 9-C: Polish & Wiring
 
 ### What changed

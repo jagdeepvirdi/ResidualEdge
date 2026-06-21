@@ -10,7 +10,7 @@ const STATUS_CFG: Record<SystemStatus, { c: string; bg: string; ring: string }> 
   Halted: { c: '#ff6b6b', bg: 'rgba(255,107,107,0.14)', ring: 'rgba(255,107,107,0.4)' },
 }
 
-export const NAV_TABS = ['Overview', 'Strategy A', 'Strategy B', 'Strategy C', 'Strategy D', 'Strategy E', 'Backtests', 'Risk', 'Research', 'Logs', 'About'] as const
+export const NAV_TABS = ['Overview', 'Portfolio', 'Strategy A', 'Strategy B', 'Strategy C', 'Strategy D', 'Strategy E', 'Backtests', 'Risk', 'Research', 'Logs', 'About'] as const
 export type NavTab = typeof NAV_TABS[number]
 
 interface TopNavProps {
