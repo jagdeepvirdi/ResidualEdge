@@ -1,0 +1,13 @@
+symbol,name,sector,industry,listing_date,delisting_date,delisting_reason,yf_symbol
+HEXAWARE,Hexaware Technologies Ltd,IT,IT Services,1997-04-14,2020-10-07,voluntary delisting by promoter buyout (Carlyle Group),HEXAWARE.NS
+MINDTREE,Mindtree Ltd,IT,IT Services,2007-02-07,2023-12-20,merged into LTIMindtree (LTIM) after L&T acquisition,MINDTREE.NS
+HDFC,HDFC Ltd,Financials,Housing Finance,1995-01-01,2023-07-13,merged into HDFC Bank (HDFCBANK) effective Jul 2023,HDFC.NS
+RCOM,Reliance Communications Ltd,Telecom,Telecom Services,2006-03-06,2017-12-06,suspended - insolvency proceedings under IBC,RCOM.NS
+VIDEOCONIND,Videocon Industries Ltd,Consumer,Consumer Electronics,1990-01-01,2020-06-08,insolvency resolution under IBC (NCLT approved),VIDEOCONIND.NS
+JPASSOCIAT,Jaiprakash Associates Ltd,Industrials,Construction & Real Estate,1995-01-01,2023-09-01,suspended - debt resolution proceedings,JPASSOCIAT.NS
+SATYAMCOMP,Satyam Computer Services Ltd,IT,IT Services,1991-01-01,2009-05-07,merged into Tech Mahindra (TECHM) after fraud scandal,
+UNITECH,Unitech Ltd,Real Estate,Real Estate Development,1972-01-01,2019-08-01,suspended - NCLT regulatory action,UNITECH.NS
+MTNL,Mahanagar Telephone Nigam Ltd,Telecom,Telecom Services,1994-01-01,2023-10-01,suspended trading - near-insolvent PSU,MTNL.NS
+JPPOWER,Jaiprakash Power Ventures Ltd,Utilities,Power Generation,2009-01-01,2023-01-01,suspended - debt default,JPPOWER.NS
+SUZLON,Suzlon Energy Ltd,Utilities,Wind Energy,2005-10-19,,restructured after debt crisis (active but distressed),SUZLON.NS
+AMTEKEAUTO,Amtek Auto Ltd,Auto,Auto Components,2003-01-01,2018-06-01,insolvency proceedings under IBC,AMTEKAUTO.NS

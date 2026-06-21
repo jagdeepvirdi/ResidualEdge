@@ -1,0 +1,48 @@
+# Runtime state (lifecycle manager)
+.pids/
+.logs/
+
+# Python
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/.venv/
+.venv/
+
+# Environment / secrets — never commit real creds
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Kite access token (auto-renewed; not source)
+data/.kite_access_token
+backend/data/.kite_access_token
+
+# SQLite databases (runtime data, not source)
+*.db
+*.sqlite3
+
+# Runtime data directories
+data/cache/
+data/logs/
+data/strategy_c/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Design reference export (not source code)
+residualedge.zip
+residualedge_extracted/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/settings.json
+*.swp

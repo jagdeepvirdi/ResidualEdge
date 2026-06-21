@@ -1,0 +1,51 @@
+symbol,name,sector,industry,listing_date,yf_symbol
+RELIANCE,Reliance Industries Ltd,Energy,Oil & Gas Integrated,1995-11-29,RELIANCE.NS
+INFY,Infosys Ltd,IT,IT Services,1993-06-03,INFY.NS
+TCS,Tata Consultancy Services Ltd,IT,IT Services,2004-08-25,TCS.NS
+HDFCBANK,HDFC Bank Ltd,Financials,Private Sector Banks,1995-05-19,HDFCBANK.NS
+ICICIBANK,ICICI Bank Ltd,Financials,Private Sector Banks,1997-09-17,ICICIBANK.NS
+HINDUNILVR,Hindustan Unilever Ltd,FMCG,Household Products,1995-01-06,HINDUNILVR.NS
+KOTAKBANK,Kotak Mahindra Bank Ltd,Financials,Private Sector Banks,1995-12-20,KOTAKBANK.NS
+BAJFINANCE,Bajaj Finance Ltd,Financials,NBFC,2010-04-09,BAJFINANCE.NS
+BHARTIARTL,Bharti Airtel Ltd,Telecom,Telecom Services,2002-02-15,BHARTIARTL.NS
+LT,Larsen & Toubro Ltd,Industrials,Engineering & Construction,1990-07-09,LT.NS
+WIPRO,Wipro Ltd,IT,IT Services,1945-12-29,WIPRO.NS
+AXISBANK,Axis Bank Ltd,Financials,Private Sector Banks,1998-11-16,AXISBANK.NS
+ASIANPAINT,Asian Paints Ltd,Materials,Paints,1982-03-05,ASIANPAINT.NS
+MARUTI,Maruti Suzuki India Ltd,Auto,Passenger Cars,2003-07-09,MARUTI.NS
+SUNPHARMA,Sun Pharmaceutical Industries Ltd,Healthcare,Pharmaceuticals,1994-02-08,SUNPHARMA.NS
+TITAN,Titan Company Ltd,Consumer,Watches & Accessories,1995-09-28,TITAN.NS
+ULTRACEMCO,UltraTech Cement Ltd,Materials,Cement,2004-08-18,ULTRACEMCO.NS
+HCLTECH,HCL Technologies Ltd,IT,IT Services,1999-11-12,HCLTECH.NS
+NESTLEIND,Nestle India Ltd,FMCG,Packaged Foods,1990-06-04,NESTLEIND.NS
+POWERGRID,Power Grid Corporation of India Ltd,Utilities,Power Transmission,2007-10-05,POWERGRID.NS
+NTPC,NTPC Ltd,Utilities,Power Generation,2004-11-05,NTPC.NS
+COALINDIA,Coal India Ltd,Energy,Coal,2010-11-04,COALINDIA.NS
+DIVISLAB,Divi's Laboratories Ltd,Healthcare,Pharmaceuticals,2003-03-22,DIVISLAB.NS
+GRASIM,Grasim Industries Ltd,Materials,Diversified,1947-01-01,GRASIM.NS
+CIPLA,Cipla Ltd,Healthcare,Pharmaceuticals,1989-01-01,CIPLA.NS
+BPCL,Bharat Petroleum Corporation Ltd,Energy,Oil & Gas Refining,1977-01-01,BPCL.NS
+ONGC,Oil & Natural Gas Corporation Ltd,Energy,Oil & Gas E&P,1995-08-26,ONGC.NS
+TECHM,Tech Mahindra Ltd,IT,IT Services,2006-08-28,TECHM.NS
+TATASTEEL,Tata Steel Ltd,Materials,Steel,1907-01-01,TATASTEEL.NS
+TATAMOTORS,Tata Motors Ltd,Auto,Commercial Vehicles,1945-09-01,TATAMOTORS.NS
+ADANIPORTS,Adani Ports and SEZ Ltd,Industrials,Ports & Logistics,2008-11-27,ADANIPORTS.NS
+JSWSTEEL,JSW Steel Ltd,Materials,Steel,1994-10-17,JSWSTEEL.NS
+HINDALCO,Hindalco Industries Ltd,Materials,Aluminium,1989-01-01,HINDALCO.NS
+BAJAJFINSV,Bajaj Finserv Ltd,Financials,Diversified Financial,2008-05-26,BAJAJFINSV.NS
+SBIN,State Bank of India,Financials,Public Sector Banks,1995-03-01,SBIN.NS
+ITC,ITC Ltd,FMCG,Cigarettes & FMCG,1970-01-01,ITC.NS
+DRREDDY,Dr. Reddy's Laboratories Ltd,Healthcare,Pharmaceuticals,1992-06-12,DRREDDY.NS
+EICHERMOT,Eicher Motors Ltd,Auto,Motorcycles,1997-09-01,EICHERMOT.NS
+MPHASIS,Mphasis Ltd,IT,IT Services,2004-09-20,MPHASIS.NS
+PERSISTENT,Persistent Systems Ltd,IT,IT Services,2010-03-06,PERSISTENT.NS
+COFORGE,Coforge Ltd,IT,IT Services,2004-08-23,COFORGE.NS
+TATAELXSI,Tata Elxsi Ltd,IT,IT Services,1990-01-01,TATAELXSI.NS
+LTTS,L&T Technology Services Ltd,IT,Engineering R&D,2016-09-23,LTTS.NS
+ZOMATO,Zomato Ltd,Consumer,Food Delivery,2021-07-23,ZOMATO.NS
+NYKAA,FSN E-Commerce Ventures Ltd,Consumer,Beauty E-Commerce,2021-11-10,NYKAA.NS
+PAYTM,One97 Communications Ltd,Financials,Fintech,2021-11-18,PAYTM.NS
+POLICYBZR,PB Fintech Ltd,Financials,Insurance Aggregator,2021-11-15,POLICYBZR.NS
+LTIM,LTIMindtree Ltd,IT,IT Services,2023-01-10,LTIM.NS
+ADANIENT,Adani Enterprises Ltd,Industrials,Diversified Conglomerate,1994-09-14,ADANIENT.NS
+INDUSINDBK,IndusInd Bank Ltd,Financials,Private Sector Banks,1998-01-22,INDUSINDBK.NS

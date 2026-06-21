@@ -1,0 +1,94 @@
+{
+  "_meta": {
+    "last_updated": "2026-06-20",
+    "source": "QuantCru validated pairs — re-run scan_pairs() quarterly to refresh",
+    "pairs_max_age_days": 180,
+    "note": "hedge_ratio and half_life are frozen at training time (params_computed_through). Never recompute from live price history to avoid look-ahead bias and silent pair-direction flips."
+  },
+  "pairs": [
+    {
+      "pair_id": "JINDALSTEL_TATASTEEL",
+      "symbol_a": "JINDALSTEL",
+      "symbol_b": "TATASTEEL",
+      "hedge_ratio": 4.21,
+      "half_life": 12,
+      "oos_sharpe": 0.51,
+      "entry_z": 2.0,
+      "exit_z": 0.5,
+      "stop_z": 3.5,
+      "params_computed_through": "2026-03-31"
+    },
+    {
+      "pair_id": "BANKBARODA_CANBK",
+      "symbol_a": "BANKBARODA",
+      "symbol_b": "CANBK",
+      "hedge_ratio": 1.87,
+      "half_life": 18,
+      "oos_sharpe": 0.43,
+      "entry_z": 2.0,
+      "exit_z": 0.5,
+      "stop_z": 3.5,
+      "params_computed_through": "2026-03-31"
+    },
+    {
+      "pair_id": "JINDALSTEL_SAIL",
+      "symbol_a": "JINDALSTEL",
+      "symbol_b": "SAIL",
+      "hedge_ratio": 6.84,
+      "half_life": 9,
+      "oos_sharpe": 0.38,
+      "entry_z": 2.0,
+      "exit_z": 0.5,
+      "stop_z": 3.5,
+      "params_computed_through": "2026-03-31"
+    },
+    {
+      "pair_id": "IRCON_IRFC",
+      "symbol_a": "IRCON",
+      "symbol_b": "IRFC",
+      "hedge_ratio": 1.04,
+      "half_life": 22,
+      "oos_sharpe": 0.61,
+      "entry_z": 2.0,
+      "exit_z": 0.5,
+      "stop_z": 3.5,
+      "params_computed_through": "2026-03-31"
+    },
+    {
+      "pair_id": "BANKINDIA_SBIN",
+      "symbol_a": "BANKINDIA",
+      "symbol_b": "SBIN",
+      "hedge_ratio": 0.14,
+      "half_life": 15,
+      "oos_sharpe": 0.47,
+      "entry_z": 2.0,
+      "exit_z": 0.5,
+      "stop_z": 3.5,
+      "params_computed_through": "2026-03-31"
+    },
+    {
+      "pair_id": "IRCON_RVNL",
+      "symbol_a": "IRCON",
+      "symbol_b": "RVNL",
+      "hedge_ratio": 0.83,
+      "half_life": 19,
+      "oos_sharpe": 0.39,
+      "entry_z": 2.0,
+      "exit_z": 0.5,
+      "stop_z": 3.5,
+      "params_computed_through": "2026-03-31"
+    },
+    {
+      "pair_id": "NMDC_TATASTEEL",
+      "symbol_a": "NMDC",
+      "symbol_b": "TATASTEEL",
+      "hedge_ratio": 0.46,
+      "half_life": 14,
+      "oos_sharpe": 0.44,
+      "entry_z": 2.0,
+      "exit_z": 0.5,
+      "stop_z": 3.5,
+      "params_computed_through": "2026-03-31"
+    }
+  ]
+}

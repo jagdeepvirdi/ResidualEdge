@@ -1,0 +1,36 @@
+{
+  "_meta": {
+    "description": "Legendary NSE investor holdings for the Dharma Legend Convergence Layer (Strategy B Priority 4-A). Update quarterly after each SEBI shareholding disclosure period (March, June, September, December).",
+    "source": "SEBI bulk deal disclosures + quarterly shareholding patterns",
+    "last_updated": "2025-03-31",
+    "investors": {
+      "RJ": "Rare Enterprises (Rekha Jhunjhunwala) — value + growth conviction portfolio",
+      "VK": "Vijay Kedia — long-term concentrated bets on quality mid-caps",
+      "DK": "Dolly Khanna — contrarian small/mid-cap picks via fundamental screening",
+      "AK": "Ashish Kacholia — deep-value micro/small-cap compounder",
+      "RD": "Radhakishan Damani — retail, FMCG, and consumer discretionary focus"
+    }
+  },
+  "RJ": [
+    "TITAN", "CRISIL", "NHPC", "FORTIS", "ESCORTS", "NAZARA",
+    "TATACOMM", "MANAPPURAM", "SPARC", "DELTACORP", "VTL",
+    "APTECH", "STARHEALTH", "RALLIS", "JUBILANT", "PRUDENT"
+  ],
+  "VK": [
+    "ATUL", "VAIBHAVGBL", "CERA", "MAHINDHOLIDAY", "AEGISLOG",
+    "SUBROS", "SUDARSCHEM", "TALBROS", "CAMLIN", "REPCO"
+  ],
+  "DK": [
+    "NILKAMAL", "RAIN", "THIRUMALAI", "NOCIL", "NCLIND",
+    "SATIA", "RATNAMANI", "GRAPHITE", "PNBHOUSING", "CHOWGULEST"
+  ],
+  "AK": [
+    "MASTECH", "HARIOMIPE", "EPIGRAL", "FINEOTEX", "NUCLEUS",
+    "POLYCAB", "RATEGAIN", "ZOMATO", "TRIDENT", "MANGALAM",
+    "TEXMACO", "NUVAMA", "ORIENTBELL", "BALU", "GANESHHOUC"
+  ],
+  "RD": [
+    "DMART", "VSTIND", "TRENT", "ITC", "SUNDRMFAST",
+    "MARUTI", "KALYANKJIL", "AVENUE", "NAUKRI", "TITAN"
+  ]
+}

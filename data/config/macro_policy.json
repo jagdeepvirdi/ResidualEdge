@@ -1,0 +1,7 @@
+{
+  "rbi_stance": "neutral",
+  "repo_rate": 6.25,
+  "capex_sectors": ["Utilities", "Industrials", "Materials"],
+  "pli_sectors": ["Auto", "Healthcare", "IT", "Telecom"],
+  "last_updated": "2026-06-20"
+}
