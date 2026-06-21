@@ -105,6 +105,7 @@ export function StrategyDPanel() {
   const [loading, setLoading] = useState<boolean>(true)
   const [sortField, setSortField] = useState<'score' | 'ticker' | 'order_book_cr' | 'pe_ratio'>('score')
   const [sortAsc, setSortAsc] = useState<boolean>(false)
+  const [showScoreCalc, setShowScoreCalc] = useState<boolean>(false)
 
   // Pipeline status for Strategy D
   const [dStages, setDStages] = useState<Record<string, PipelineStatus>>({
@@ -372,7 +373,45 @@ export function StrategyDPanel() {
             <h3 style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textHigh, margin: 0 }}>
               Brahma Bottleneck Leaderboard
             </h3>
-            
+
+            {/* Collapsible score methodology */}
+            <div style={{ border: `1px solid ${C.border}`, borderRadius: RADIUS.sm, overflow: 'hidden' }}>
+              <button
+                onClick={() => setShowScoreCalc(p => !p)}
+                style={{
+                  width: '100%', background: 'rgba(7,22,48,0.6)', border: 'none', cursor: 'pointer',
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                  padding: '7px 12px', color: C.textVeryFaint, fontSize: 10.5, fontFamily: FONT.sans,
+                }}
+              >
+                <span style={{ fontWeight: 600, letterSpacing: '0.04em' }}>How is the Infrastructure Score calculated?</span>
+                <span style={{ fontSize: 10, fontFamily: FONT.mono }}>{showScoreCalc ? '▾ hide' : '▸ show'}</span>
+              </button>
+              {showScoreCalc && (
+                <div style={{ background: 'rgba(7,22,48,0.4)', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10, fontSize: 11, color: C.textSub, fontFamily: FONT.sans }}>
+                  <div style={{ fontFamily: FONT.mono, fontSize: 12, color: C.gold, padding: '6px 10px', background: 'rgba(240,180,41,0.06)', borderRadius: RADIUS.sm, letterSpacing: '0.02em' }}>
+                    Infrastructure Score = (Order Book Growth YoY × Capex Allocation) ÷ Trailing P/E
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    {[
+                      { term: 'Order Book Growth YoY', def: 'Quarter-on-quarter growth in total order book (₹ Cr) from BSE/NSE filings. Higher growth = more infrastructure work in pipeline.' },
+                      { term: 'Capex Allocation', def: 'Fraction of capex explicitly directed at power, cooling, or data-center adjacent projects. Derived by LLM extraction from annual reports and announcements.' },
+                      { term: 'Trailing P/E', def: 'Acts as a denominator penalty — high P/E dilutes the score to de-rank companies where narrative is already priced in.' },
+                      { term: 'Anti-Hype Filter', def: 'Flagged ⚠️ if AI keyword density > 5 AND physical capex = ₹0 AND P/E > 80. Prevents marketing-driven mentions from inflating rankings.' },
+                    ].map(({ term, def }) => (
+                      <div key={term} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                        <span style={{ fontSize: 9.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: C.textMuted }}>{term}</span>
+                        <span style={{ fontSize: 10.5, color: C.textSub, lineHeight: 1.5 }}>{def}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p style={{ margin: 0, fontSize: 10, color: C.textVeryFaint, fontStyle: 'italic' }}>
+                    Score recalculates daily after each Brahma pipeline run. Confidence score (0–1) reflects LLM extraction certainty from source documents.
+                  </p>
+                </div>
+              )}
+            </div>
+
             <div style={{
               background: C.bgInset,
               border: `1px solid ${C.borderLight}`,

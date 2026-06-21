@@ -365,6 +365,20 @@ async def lifespan(_app: FastAPI):
     # Initialize cached holdings B from disk
     _initialize_strategy_b_state_from_disk()
 
+    # DB connection health-check — fail fast if DATABASE_URL is misconfigured
+    try:
+        from sqlalchemy import text
+        from db.connection import get_engine
+        _engine = get_engine()
+        with _engine.connect() as _conn:
+            _conn.execute(text("SELECT 1"))
+        log.info("Lifespan: DB health-check passed.")
+    except Exception as exc:
+        log.error(
+            "Lifespan: DB health-check FAILED — check DATABASE_URL in .env: %s", exc
+        )
+        raise RuntimeError(f"Database unavailable at startup: {exc}") from exc
+
     # Start background scheduler
     try:
         import scheduler
@@ -993,6 +1007,9 @@ async def _run_demo() -> None:
 
 
 @app.get("/demo")
-async def demo():
+async def demo(request: Request) -> dict[str, str]:
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1"):
+        raise HTTPException(status_code=403, detail="/demo is restricted to localhost")
     asyncio.create_task(_run_demo())
-    return {"ok": True, "message": "Demo pipeline sequence started — watch /events"}
+    return {"ok": "true", "message": "Demo pipeline sequence started — watch /events"}

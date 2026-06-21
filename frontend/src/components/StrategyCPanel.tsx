@@ -181,6 +181,17 @@ export function StrategyCPanel() {
 
   const trialsCount = latestData?.trials_count ?? trials.length
 
+  const buildStory = (t: Trial): string => {
+    const signalMap: Record<string, string> = {
+      'VWAP': 'VWAP pullback', 'VWAP_PULLBACK': 'VWAP pullback',
+      'EMA': 'EMA crossover', 'EMA_CROSSOVER': 'EMA crossover',
+      'ORB': 'ORB breakout', 'OPENING_RANGE': 'ORB breakout',
+      'range_fade': 'Range fade', 'RANGE_FADE': 'Range fade',
+    }
+    const sig = signalMap[t.entry_signal] ?? t.entry_signal
+    return `${sig} · ${t.stop_atr_mult.toFixed(1)}× ATR stop · ${t.test_win_days_pct.toFixed(0)}% win (test) · ${t.cost_drag_pct.toFixed(0)}% drag`
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
 
@@ -306,6 +317,7 @@ export function StrategyCPanel() {
                     }}>
                       <th style={{ padding: '8px 12px' }}>Rank</th>
                       <th style={{ padding: '8px 12px' }}>Strategy</th>
+                      <th style={{ padding: '8px 12px' }}>Story</th>
                       <th style={{ padding: '8px 12px', textAlign: 'right' }}>Test win %</th>
                       <th style={{ padding: '8px 12px', textAlign: 'right' }}>Train win %</th>
                       <th style={{ padding: '8px 12px', textAlign: 'right' }}>Gap</th>
@@ -319,6 +331,23 @@ export function StrategyCPanel() {
                         <tr key={t.trial_no} style={{ borderBottom: `1px solid rgba(255,255,255,0.03)` }}>
                           <td style={{ padding: '9px 12px', fontWeight: 600, color: C.textHigh }}>#{idx + 1}</td>
                           <td style={{ padding: '9px 12px', fontFamily: FONT.mono, color: C.goldLight }}>{t.entry_signal}</td>
+                          <td style={{ padding: '9px 12px', maxWidth: 260 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, overflow: 'hidden' }}>
+                              <span style={{ fontFamily: FONT.mono, fontSize: 10.5, color: C.textSub, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }} title={buildStory(t)}>
+                                {buildStory(t)}
+                              </span>
+                              {t.train_test_gap > 10 && (
+                                <span style={{ fontSize: 9, padding: '1px 5px', borderRadius: 3, background: 'rgba(255,107,107,0.15)', color: '#ff6b6b', fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                  ⚠ gap {t.train_test_gap.toFixed(0)}pp
+                                </span>
+                              )}
+                              {t.cost_drag_pct > 40 && (
+                                <span style={{ fontSize: 9, padding: '1px 5px', borderRadius: 3, background: 'rgba(255,107,107,0.15)', color: '#ff6b6b', fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                  ⚠ high drag
+                                </span>
+                              )}
+                            </div>
+                          </td>
                           <td style={{ padding: '9px 12px', textAlign: 'right', fontFamily: FONT.mono, fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: '#34d27b' }}>
                             {t.test_win_days_pct.toFixed(1)}%
                           </td>

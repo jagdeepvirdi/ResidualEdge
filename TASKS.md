@@ -108,13 +108,13 @@ Each strategy panel gets a slim context row below its header bar. Collapsed by d
 ### 2-F: Strategy C Research Storytelling
 
 - [x] "What Would This Have Earned?" card in Best Config: user-configurable capital input, derived ₹ avg daily net P&L, cost drag, worst day, max drawdown, projected monthly/annual. Footnote: "* Linear projection only. No compounding, no regime change, no execution risk." (Component pre-built in `WhatWouldThisEarnCard.tsx` — wires into Strategy C panel in Priority 7.)
-- [ ] `story` column in JARVIS leaderboard: auto-generated one-liner from config + results (e.g. "VWAP pullback long, EMA-X short · 3% stop · 61% win days (test) · cost drag 18%"). Train-test gap warning if gap > 10pp. Cost drag warning if > 40%. (Deferred: leaderboard table is a Priority 7 component.)
+- [x] `story` column in JARVIS leaderboard: auto-generated one-liner from config + results (e.g. "VWAP pullback long, EMA-X short · 3% stop · 61% win days (test) · cost drag 18%"). Train-test gap warning if gap > 10pp. Cost drag warning if > 40%. (`buildStory()` in `StrategyCPanel.tsx`; red ⚠ chips for gap > 10pp and cost drag > 40%.)
 
 ### 2-G: Strategy D Investment Thesis Cards
 
 - [x] Per-stock detail page: score decomposition table, filing evidence panel (exact PDF sentences), management quote highlight, "what changed this quarter" delta. (Component pre-built in `BrahmaStockCard.tsx` — wires into Strategy D panel in Priority 7B.)
 - [x] "Hypothetical Allocation" sub-panel: user-configurable capital, equal-weight or score-proportional mode, output table (Stock / Score / Category / Weight / ₹ Allocated / Approx Qty / CMP). Disclaimer below: "Hypothetical research scenario. Not a buy recommendation." (`HypotheticalAllocationPanel` in `BrahmaStockCard.tsx`.)
-- [ ] Collapsible "How is the Infrastructure Score calculated?" section above leaderboard. (Deferred: leaderboard not yet built.)
+- [x] Collapsible "How is the Infrastructure Score calculated?" section above leaderboard. (Toggle button + formula card + 4-component breakdown grid in `StrategyDPanel.tsx`.)
 
 ---
 
@@ -350,13 +350,13 @@ Each strategy panel gets a slim context row below its header bar. Collapsed by d
 
 ### 9-A: Architecture Audit — Nice-to-Have
 
-- [ ] **Add `mypy.ini` with `strict = true`** and run in pre-commit hook. Type annotations exist but are unvalidated.
-- [ ] **Add Sentry for frontend error capture.** Unhandled React errors vanish silently. Add `Sentry.init()` in `main.tsx`.
-- [ ] **Restrict `/demo` endpoint to localhost-only.**
-- [ ] **Add DB connection health-check on SSE server startup.** Fail fast with a clear error if `DATABASE_URL` is misconfigured.
-- [ ] **Structured logging throughout Strategy C CLI.** Standardise on `logging` with consistent format.
-- [ ] **Add `CHANGELOG.md` linked to git commits.**
-- [ ] **Add `Dockerfile` and `docker-compose.yml`** for local dev.
+- [x] **Add `mypy.ini` with `strict = true`** and run in pre-commit hook. (`backend/mypy.ini`; `backend/requirements-dev.txt`; `.pre-commit-config.yaml` with ruff + mypy + pre-commit-hooks.)
+- [x] **Add Sentry for frontend error capture.** (`@sentry/react` in `package.json`; `Sentry.init()` in `main.tsx` gated on `VITE_SENTRY_DSN`; documented in `.env.example`.)
+- [x] **Restrict `/demo` endpoint to localhost-only.** (HTTP 403 for any caller outside `127.0.0.1` / `::1`.)
+- [x] **Add DB connection health-check on SSE server startup.** (`SELECT 1` in `lifespan()`; raises `RuntimeError` with clear message if DB unavailable.)
+- [x] **Structured logging throughout Strategy C CLI.** (Already consistent: all modules use `logging.getLogger(__name__)` with `%(asctime)s  %(levelname)-8s  %(message)s` format in `__main__` blocks.)
+- [x] **Add `CHANGELOG.md` linked to git commits.** (`CHANGELOG.md` at project root.)
+- [x] **Add `Dockerfile` and `docker-compose.yml`** for local dev. (Multi-stage Dockerfile; `docker-compose.yml` with postgres + backend + frontend dev profile.)
 
 ### 9-B: Containerization & Testing (Phase 5)
 
