@@ -11,12 +11,16 @@ Run standalone (keeps the process alive):
 
 Or import and call start_scheduler() / stop_scheduler() from a FastAPI lifespan.
 """
+
 from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
+from datetime import datetime
 
+from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
@@ -29,6 +33,7 @@ _scheduler: BackgroundScheduler | None = None
 # ---------------------------------------------------------------------------
 # Job implementations
 # ---------------------------------------------------------------------------
+
 
 def job_renew_access_token() -> None:
     """06:00 IST — renew Kite Connect access_token via Playwright TOTP."""
@@ -55,8 +60,39 @@ def job_morning_pipeline() -> None:
 
         publish_event("Morning Pipeline", "running", message="09:15 IST trigger")
 
-        # Data ingestion will be wired here in Phase 4.
-        publish_event("Data Ingestion", "done", message="(Phase 4 pending)")
+        from ingestion.equity_universe import refresh_from_niftyindices
+        from ingestion.ohlcv_fetcher import fetch_nse_universe, fetch_fundamentals
+
+        publish_event(
+            "Universe Refresh",
+            "running",
+            message="downloading nifty500 constituent list",
+        )
+        # no_refresh=True — use today's cached list if already downloaded; avoids hammering niftyindices.com
+        n_equities = refresh_from_niftyindices(index="nifty500", no_refresh=True)
+        publish_event(
+            "Universe Refresh",
+            "done",
+            rows_processed=n_equities,
+            message=f"{n_equities} equities upserted",
+        )
+
+        publish_event(
+            "OHLCV Fetch", "running", message="2yr daily prices for all symbols"
+        )
+        n_ohlcv = fetch_nse_universe()
+        publish_event(
+            "OHLCV Fetch",
+            "done",
+            rows_processed=n_ohlcv,
+            message=f"{n_ohlcv} OHLCV rows upserted",
+        )
+
+        publish_event("Fundamentals Fetch", "running")
+        fetch_fundamentals()
+        publish_event(
+            "Data Ingestion", "done", message="universe + OHLCV + fundamentals complete"
+        )
 
         _run_and_broadcast_gatekeeper()
         publish_event("Morning Pipeline", "done")
@@ -86,6 +122,7 @@ def job_strategy_e_pipeline() -> None:
     log.info("[SCHEDULER] job_strategy_e_pipeline: starting")
     try:
         from strategy_e.pipeline import run_strategy_e_pipeline
+
         run_strategy_e_pipeline()
         log.info("[SCHEDULER] job_strategy_e_pipeline: complete")
     except Exception as exc:
@@ -98,6 +135,7 @@ def job_macro_pipeline() -> None:
     log.info("[SCHEDULER] job_macro_pipeline: starting")
     try:
         from macro.sector_scores import compute_sector_scores
+
         compute_sector_scores()
         log.info("[SCHEDULER] job_macro_pipeline: complete")
     except Exception as exc:
@@ -110,6 +148,7 @@ def job_conviction_pipeline() -> None:
     log.info("[SCHEDULER] job_conviction_pipeline: starting")
     try:
         from conviction.engine import run_conviction_pipeline
+
         run_conviction_pipeline()
         log.info("[SCHEDULER] job_conviction_pipeline: complete")
     except Exception as exc:
@@ -122,6 +161,7 @@ def job_brahma_pipeline() -> None:
     log.info("[SCHEDULER] job_brahma_pipeline: starting")
     try:
         from strategy_d.pipeline import run_brahma_pipeline
+
         success = run_brahma_pipeline()
         status = "complete" if success else "finished with errors"
         log.info("[SCHEDULER] job_brahma_pipeline: %s", status)
@@ -135,13 +175,12 @@ def job_daily_brief() -> None:
     log.info("[SCHEDULER] job_daily_brief: starting")
     try:
         from research.run_daily_brief import run_research_pipeline
+
         run_research_pipeline()
         log.info("[SCHEDULER] job_daily_brief: complete")
     except Exception as exc:
         log.error("[SCHEDULER] job_daily_brief: FAILED — %s", exc)
         _try_publish_error("Daily Brief Research", exc)
-
-
 
 
 def job_coint_health_check() -> None:
@@ -154,8 +193,10 @@ def job_coint_health_check() -> None:
         from strategy_e.cointegration import load_pairs_from_config, health_check_pairs
         from publisher import publish_coint_health
 
-        publish_event("Coint Health Check", "running", message="Weekly EG health check starting")
-        pairs   = load_pairs_from_config()
+        publish_event(
+            "Coint Health Check", "running", message="Weekly EG health check starting"
+        )
+        pairs = load_pairs_from_config()
         results = health_check_pairs(pairs)
 
         # Write latest results for frontend to read at startup
@@ -163,9 +204,15 @@ def job_coint_health_check() -> None:
         health_path.parent.mkdir(parents=True, exist_ok=True)
         health_path.write_text(
             json.dumps(
-                [{"pair_id": r.pair_id, "p_value": r.p_value,
-                  "is_healthy": r.is_healthy, "checked_at": r.checked_at}
-                 for r in results],
+                [
+                    {
+                        "pair_id": r.pair_id,
+                        "p_value": r.p_value,
+                        "is_healthy": r.is_healthy,
+                        "checked_at": r.checked_at,
+                    }
+                    for r in results
+                ],
                 indent=2,
             ),
             encoding="utf-8",
@@ -175,20 +222,25 @@ def job_coint_health_check() -> None:
         unhealthy = [r for r in results if not r.is_healthy]
         if unhealthy:
             publish_event(
-                "Coint Health Check", "done",
+                "Coint Health Check",
+                "done",
                 message=(
                     f"⚠ {len(unhealthy)} pair(s) degraded: "
                     + ", ".join(r.pair_id for r in unhealthy)
                 ),
             )
         else:
-            publish_event("Coint Health Check", "done",
-                          rows_processed=len(results),
-                          message=f"All {len(results)} pairs healthy")
+            publish_event(
+                "Coint Health Check",
+                "done",
+                rows_processed=len(results),
+                message=f"All {len(results)} pairs healthy",
+            )
 
         log.info(
             "[SCHEDULER] job_coint_health_check: complete (%d/%d healthy)",
-            len(results) - len(unhealthy), len(results),
+            len(results) - len(unhealthy),
+            len(results),
         )
     except Exception as exc:
         log.error("[SCHEDULER] job_coint_health_check: FAILED — %s", exc)
@@ -198,6 +250,7 @@ def job_coint_health_check() -> None:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _run_and_broadcast_gatekeeper() -> None:
     """Run gatekeeper over Strategy B holdings and POST results to SSE."""
@@ -214,19 +267,18 @@ def _run_and_broadcast_gatekeeper() -> None:
 def _try_publish_error(stage: str, exc: Exception) -> None:
     try:
         from publisher import publish_event
+
         publish_event(stage, "error", message=str(exc))
     except Exception:
         pass
 
 
-# ----------------------------------# Lifecycle
+# ---------------------------------------------------------------------------
+# Lifecycle
 # ---------------------------------------------------------------------------
 
-import os
-from datetime import datetime
-from apscheduler.events import EVENT_JOB_EXECUTED, EVENT_JOB_ERROR
-
 _last_runs: dict[str, str] = {}
+
 
 def _job_listener(event):
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -235,21 +287,26 @@ def _job_listener(event):
     else:
         _last_runs[event.job_id] = f"SUCCESS at {ts}"
 
+
 def get_status() -> dict:
     global _scheduler
     if _scheduler is None or not _scheduler.running:
         return {"status": "stopped", "jobs": [], "logs": []}
-        
+
     jobs = []
     for job in _scheduler.get_jobs():
-        jobs.append({
-            "id": job.id,
-            "name": job.name,
-            "next_run": job.next_run_time.strftime("%Y-%m-%d %H:%M:%S") if job.next_run_time else None,
-            "last_run": _last_runs.get(job.id, "Never"),
-            "trigger": str(job.trigger)
-        })
-        
+        jobs.append(
+            {
+                "id": job.id,
+                "name": job.name,
+                "next_run": job.next_run_time.strftime("%Y-%m-%d %H:%M:%S")
+                if job.next_run_time
+                else None,
+                "last_run": _last_runs.get(job.id, "Never"),
+                "trigger": str(job.trigger),
+            }
+        )
+
     # Read last 10 lines of logs
     logs = []
     log_path = "data/logs/scheduler.log"
@@ -260,8 +317,9 @@ def get_status() -> dict:
                 logs = [line.strip() for line in lines[-10:]]
         except Exception:
             pass
-            
+
     return {"status": "running", "jobs": jobs, "logs": logs}
+
 
 def start_scheduler() -> BackgroundScheduler:
     global _scheduler
@@ -367,6 +425,7 @@ def start_scheduler() -> BackgroundScheduler:
     )
     return _scheduler
 
+
 def stop_scheduler() -> None:
     global _scheduler
     if _scheduler and _scheduler.running:
@@ -381,6 +440,7 @@ def stop_scheduler() -> None:
 if __name__ == "__main__":
     import os
     import sys
+
     sys.path.insert(0, os.path.dirname(__file__))
 
     logging.basicConfig(
