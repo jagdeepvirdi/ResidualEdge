@@ -206,6 +206,37 @@ export interface PairSignal {
   spread: number
   spread_mean: number
   spread_std: number
+  z_history?: number[]  // last 30 rolling z-scores for spread chart
+}
+
+// ---- Priority 11 — Foundation Model Overlays ----
+export interface FMGateResult {
+  gate_passed: boolean
+  gate_result?: string    // "PASS" | "FAIL"
+  run_date?: string
+  v0_agg_sharpe?: string
+  v4_agg_sharpe?: string
+  gate_margin?: string
+  v1_backend?: string
+  v2_backend?: string
+  v3_backend?: string
+  message?: string
+}
+
+export interface FMPairOverlay {
+  current_z: number
+  z_forecast_5d: number[]      // TimesFM 5-day z-score forecast (mean)
+  z_p10_5d: number[]           // Chronos-2 P10 cone edge
+  z_p90_5d: number[]           // Chronos-2 P90 cone edge
+  vol_regime: 'normal' | 'high'
+  fm_direction: number         // +1 confirm / 0 neutral / -1 oppose
+  fm_uncertainty_mult: number  // 0.5 | 0.75 | 1.0
+}
+
+export interface FMOverlayData {
+  generated_at: string
+  gate_passed: boolean
+  pairs: Record<string, FMPairOverlay>
 }
 
 export interface PaperPosition {

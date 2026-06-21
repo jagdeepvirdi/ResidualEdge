@@ -218,6 +218,7 @@ class PairSignalModel(BaseModel):
     spread: float
     spread_mean: float
     spread_std: float
+    z_history: list[float] = []  # last 30 rolling z-scores; empty when unavailable
 
 
 class PaperPositionModel(BaseModel):
@@ -763,6 +764,60 @@ async def ovb_latest():
             "ovb_latest: DB unavailable or query failed (%s) — returning []", exc
         )
         return []
+
+
+@app.get("/api/strategy_e/fm_gate")
+async def get_fm_gate_result():
+    """Return Priority-11 gate result (PASS/FAIL + per-variant Sharpes)."""
+    try:
+        import csv as _csv
+        from pathlib import Path as _P
+
+        path = _P("research/fm_gate_results.csv")
+        if not path.exists():
+            return {
+                "gate_passed": False,
+                "message": "Gate not run yet — execute fm_backtest_gate.py",
+            }
+
+        result: dict = {"gate_passed": False}
+        with open(path, "r", newline="", encoding="utf-8") as f:
+            for row in _csv.reader(f):
+                if len(row) == 2:
+                    k, v = row[0].strip(), row[1].strip()
+                    if k == "gate_result":
+                        result["gate_passed"] = v == "PASS"
+                        result["gate_result"] = v
+                    elif k in (
+                        "run_date",
+                        "v0_agg_sharpe",
+                        "v4_agg_sharpe",
+                        "gate_margin",
+                        "v1_backend",
+                        "v2_backend",
+                        "v3_backend",
+                    ):
+                        result[k] = v
+        return result
+    except Exception as exc:
+        log.error("GET /api/strategy_e/fm_gate failed: %s", exc)
+        return {"gate_passed": False, "message": str(exc)}
+
+
+@app.get("/api/strategy_e/fm_overlays")
+async def get_fm_overlays():
+    """Return cached FM forecast overlays for all Strategy E pairs."""
+    try:
+        from pathlib import Path as _P
+
+        path = _P("research/fm_forecasts.json")
+        if not path.exists():
+            return {"gate_passed": False, "pairs": {}}
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as exc:
+        log.error("GET /api/strategy_e/fm_overlays failed: %s", exc)
+        return {"gate_passed": False, "pairs": {}}
 
 
 @app.get("/health")

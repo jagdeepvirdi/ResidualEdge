@@ -27,7 +27,8 @@ import { SchedulerStatusCard } from './components/SchedulerStatusCard'
 import { PortfolioPanel } from './components/PortfolioPanel'
 import type {
   PipelineEvent, ScatterPoint, PairRow, Holding, DividendRow,
-  BacktestState, LogEntry, VolRow, OvbFlag, StrategyEState, CoIntHealthState
+  BacktestState, LogEntry, VolRow, OvbFlag, StrategyEState, CoIntHealthState,
+  FMGateResult, FMOverlayData,
 } from './types'
 
 // ---- Internal state slices (not exported — implementation detail of App) ----
@@ -128,6 +129,8 @@ export default function App() {
 
   const [strategyEState, setStrategyEState] = useState<StrategyEState | null>(null)
   const [cointHealthState, setCointHealthState] = useState<CoIntHealthState | null>(null)
+  const [fmGateResult, setFmGateResult] = useState<FMGateResult | null>(null)
+  const [fmOverlayData, setFmOverlayData] = useState<FMOverlayData | null>(null)
   const [stockIntelOpen, setStockIntelOpen] = useState(false)
   const [selectedStockSymbol, setSelectedStockSymbol] = useState<string | null>(null)
 
@@ -246,20 +249,27 @@ export default function App() {
     }
   }, [lastCoIntHealthState])
 
-  // Fetch initial Strategy E and CoInt Health states on mount
+  // Fetch initial Strategy E, CoInt Health, and FM overlay states on mount
   useEffect(() => {
     fetch('http://localhost:8765/api/strategy_e/latest')
       .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (data) setStrategyEState(data)
-      })
+      .then((data) => { if (data) setStrategyEState(data) })
       .catch(() => {})
 
     fetch('http://localhost:8765/api/coint_health/latest')
       .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (data) setCointHealthState(data)
-      })
+      .then((data) => { if (data) setCointHealthState(data) })
+      .catch(() => {})
+
+    // Priority 11: FM gate result + FM overlays (read-only, fetched once per session)
+    fetch('http://localhost:8765/api/strategy_e/fm_gate')
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => { if (data) setFmGateResult(data) })
+      .catch(() => {})
+
+    fetch('http://localhost:8765/api/strategy_e/fm_overlays')
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => { if (data) setFmOverlayData(data) })
       .catch(() => {})
   }, [])
 
@@ -484,7 +494,12 @@ export default function App() {
         {/* Strategy E tab */}
         {t === 'Strategy E' && (
           <ErrorBoundary>
-            <StrategyEPanel state={strategyEState} cointHealth={cointHealthState} />
+            <StrategyEPanel
+              state={strategyEState}
+              cointHealth={cointHealthState}
+              fmGate={fmGateResult}
+              fmOverlays={fmOverlayData}
+            />
           </ErrorBoundary>
         )}
 

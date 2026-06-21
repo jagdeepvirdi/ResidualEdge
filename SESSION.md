@@ -942,6 +942,77 @@ None.
 
 ---
 
+## 2026-06-21 — Priority 11: Foundation Model Forecast Overlays
+
+### What changed
+
+**`backend/strategy_e/fm_backtest_gate.py`** (new)
+- Walk-forward gate test: 5 variants (V0 baseline through V4 all-FM-combined) across all 7 deployed pairs.
+- CONTEXT=126 days / TEST=42 days / STEP=21 days folds. Gate: V4 OOS Sharpe must beat V0.
+- Writes `research/fm_gate_results.csv`. Prints PASS/FAIL to stdout. CLI: `python -m strategy_e.fm_backtest_gate`.
+
+**`backend/strategy_e/forecast_timesfm.py`** (new)
+- TimesFM direction vote wrapper. Tries `import timesfm`; falls back to AR(5) proxy.
+- `predict_direction(spread_history, current_z)` → +1.0 (confirm) / 0.0 (neutral) / -1.0 (oppose).
+
+**`backend/strategy_e/forecast_chronos2.py`** (new)
+- Chronos-2 uncertainty quantifier. Tries `import chronos`; falls back to bootstrap quantile proxy.
+- `predict_size_multiplier(spread_history)` → 1.0 / 0.75 / 0.5 depending on band width.
+
+**`backend/strategy_e/forecast_kronos.py`** (new)
+- Kronos vol-regime forecaster. Tries `from kronos.model import KronosForecaster`; falls back to EWMA vol proxy.
+- `predict_vol_regime(prices_a, prices_b, hedge_ratio)` → 1.0 (normal) / 0.5 (high-vol).
+
+**`backend/strategy_e/fm_daily_forecasts.py`** (new)
+- Daily cron: generates FM spread forecasts for all pairs → `research/fm_forecasts.json`.
+- Only runs if gate CSV shows PASS. Each pair entry has `z_forecast_5d`, `z_p10_5d`, `z_p90_5d`, `vol_regime`, etc.
+
+**`backend/strategy_e/signals.py`** (modified)
+- `PairSignal` dataclass: added `z_history: list[float] | None = None` field.
+- `compute_signals()`: now loads window+30 bars and computes rolling z-scores for last 30 days.
+- z_history broadcast via SSE `strategy_e` event for frontend charts.
+
+**`backend/sse_server.py`** (modified)
+- `PairSignalModel`: added `z_history: list[float] = []`.
+- `GET /api/strategy_e/fm_gate` — reads `research/fm_gate_results.csv` → JSON gate result.
+- `GET /api/strategy_e/fm_overlays` — reads `research/fm_forecasts.json` → FM overlay data.
+
+**`frontend/src/types.ts`** (modified)
+- `PairSignal.z_history?: number[]` added.
+- New types: `FMGateResult`, `FMPairOverlay`, `FMOverlayData`.
+
+**`frontend/src/components/SpreadChart.tsx`** (new)
+- Pure-SVG z-score chart (300×100 viewBox, fluid width). Shows 30-bar z-history.
+- FM overlays when `fmOverlay` prop supplied: TimesFM dashed gold line, Chronos-2 grey cone, Kronos orange tint.
+- Background zones for entry (±2.0), exit (±0.5), stop (±3.5) thresholds. No external dependencies.
+
+**`frontend/src/components/StrategyEPanel.tsx`** (modified)
+- Props extended: `fmGate?: FMGateResult`, `fmOverlays?: FMOverlayData`.
+- Gate badge chip shows PASS/FAIL with V4 vs V0 Sharpe.
+- 2-column grid of SpreadChart for all pairs, with FM overlays overlaid when gate passed.
+
+**`frontend/src/App.tsx`** (modified)
+- State: `fmGateResult`, `fmOverlayData` added.
+- Fetches `/api/strategy_e/fm_gate` and `/api/strategy_e/fm_overlays` on mount.
+- Passes new props to StrategyEPanel.
+
+### What works right now
+- Gate test runnable: `cd backend && python -m strategy_e.fm_backtest_gate`
+- FM wrappers all runnable with proxy fallbacks (no large FM packages required)
+- Frontend: Strategy E tab shows spread charts for each pair (z_history from SSE)
+- FM overlays render automatically when `research/fm_gate_results.csv` shows PASS and `research/fm_forecasts.json` exists
+- TypeScript: 0 errors (confirmed with `npx tsc --noEmit`)
+
+### What's next
+- All TASKS.md items are now checked. Project is feature-complete.
+- Optional: run `python -m strategy_e.fm_backtest_gate` with real price data in DB to get actual gate result.
+- Optional: `pip install timesfm[torch] chronos-forecasting` to use real FM models instead of proxies.
+
+### Blockers
+None — gate test requires price data in DB to produce meaningful results.
+
+---
+
 ## 2026-06-21 — Priority 9-C: Polish & Wiring
 
 ### What changed

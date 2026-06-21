@@ -1,7 +1,8 @@
 import { C, FONT, RADIUS } from '../theme'
 import { PanelHeader } from './PanelHeader'
 import { ContextStrip } from './ContextStrip'
-import type { StrategyEState, CoIntHealthState } from '../types'
+import { SpreadChart } from './SpreadChart'
+import type { StrategyEState, CoIntHealthState, FMGateResult, FMOverlayData } from '../types'
 
 const PAIR_METADATA: Record<string, { halfLife: number; oosSharpe: number; isPsu: boolean }> = {
   JINDALSTEL_TATASTEEL: { halfLife: 12, oosSharpe: 0.51, isPsu: false },
@@ -16,9 +17,11 @@ const PAIR_METADATA: Record<string, { halfLife: number; oosSharpe: number; isPsu
 interface Props {
   state: StrategyEState | null
   cointHealth: CoIntHealthState | null
+  fmGate?: FMGateResult | null
+  fmOverlays?: FMOverlayData | null
 }
 
-export function StrategyEPanel({ state, cointHealth }: Props) {
+export function StrategyEPanel({ state, cointHealth, fmGate, fmOverlays }: Props) {
   const n_pairs = state?.n_pairs ?? 7
   const n_active = state?.n_active ?? 0
   const stats = `Active Pairs: ${n_pairs} · Open Positions: ${n_active}`
@@ -60,6 +63,91 @@ export function StrategyEPanel({ state, cointHealth }: Props) {
             <strong>PSU Concentration Warning:</strong> 5/7 pairs are PSU-linked. This introduces significant correlated policy risk on election, disinvestment, or merger events, which is not modelled in the historical backtest.
           </span>
         </div>
+
+        {/* Priority-11 FM Gate badge */}
+        {fmGate && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '8px 14px',
+            background: fmGate.gate_passed ? 'rgba(52,210,123,0.07)' : 'rgba(255,255,255,0.03)',
+            border: `1px solid ${fmGate.gate_passed ? 'rgba(52,210,123,0.20)' : C.border}`,
+            borderRadius: RADIUS.md,
+          }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: fmGate.gate_passed ? C.green : C.textSub, fontFamily: FONT.mono }}>
+              FM GATE {fmGate.gate_result ?? (fmGate.gate_passed ? 'PASS' : 'NOT RUN')}
+            </span>
+            {fmGate.gate_passed ? (
+              <span style={{ fontSize: 10.5, color: C.textSub }}>
+                V4 Sharpe {fmGate.v4_agg_sharpe} vs V0 {fmGate.v0_agg_sharpe} — overlays enabled · {fmGate.run_date}
+              </span>
+            ) : (
+              <span style={{ fontSize: 10.5, color: C.textVeryFaint }}>
+                {fmGate.message ?? 'Run backend/strategy_e/fm_backtest_gate.py to enable FM overlays'}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Spread charts (z-score history + FM overlays when gate passed) */}
+        {signals.length > 0 && (
+          <div>
+            <div style={{ fontSize: 11, color: C.textSub, fontWeight: 600, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Spread Z-Score Charts
+              {fmOverlays?.gate_passed && (
+                <span style={{ marginLeft: 8, fontSize: 9.5, color: C.yellow, fontWeight: 600 }}>
+                  + TimesFM · Chronos · Kronos overlays
+                </span>
+              )}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              {signals.map((sig) => {
+                const overlay = fmOverlays?.gate_passed ? fmOverlays.pairs[sig.pair_id] : null
+                const hasHistory = (sig.z_history?.length ?? 0) >= 5
+                return (
+                  <div key={sig.pair_id} style={{
+                    background: C.bgInset,
+                    borderRadius: RADIUS.md,
+                    padding: '8px 10px 6px',
+                    border: `1px solid ${C.border}`,
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <span style={{ fontFamily: FONT.mono, fontSize: 10.5, color: C.textHigh, fontWeight: 600 }}>
+                        {sig.symbol_a}/{sig.symbol_b}
+                      </span>
+                      <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+                        {overlay?.vol_regime === 'high' && (
+                          <span style={{ fontSize: 8.5, fontWeight: 700, color: C.yellow, background: 'rgba(240,180,41,0.10)', borderRadius: 3, padding: '1px 4px' }}>HIGH VOL</span>
+                        )}
+                        {overlay && (
+                          <span style={{ fontSize: 8.5, color: overlay.fm_direction > 0 ? C.green : overlay.fm_direction < 0 ? C.red : C.textVeryFaint, fontFamily: FONT.mono }}>
+                            FM {overlay.fm_direction > 0 ? '↑' : overlay.fm_direction < 0 ? '↓' : '—'}
+                          </span>
+                        )}
+                        <span style={{ fontFamily: FONT.mono, fontSize: 9.5, color: C.textSub }}>
+                          z={sig.z_score.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                    {hasHistory ? (
+                      <SpreadChart
+                        pairId={sig.pair_id}
+                        zHistory={sig.z_history!}
+                        fmOverlay={overlay}
+                        height={72}
+                      />
+                    ) : (
+                      <div style={{ height: 72, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.textVeryFaint, fontSize: 10, fontStyle: 'italic' }}>
+                        awaiting data
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Active Pairs Table */}
         <div>
