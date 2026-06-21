@@ -373,15 +373,17 @@ export default function App() {
 
       <div style={{ maxWidth: 1500, margin: '0 auto', padding: '22px 26px 60px', display: 'flex', flexDirection: 'column', gap: 18 }}>
 
-        {/* StatStrip is always visible — at-a-glance KPI bar */}
-        <StatStrip
-          pnl={tickState.pnl}
-          pnlPct={tickState.pnlPct}
-          beta={tickState.beta}
-          capital={strategyState.capital}
-          signals={tickState.signals}
-          isLive={isLiveData}
-        />
+        {/* StatStrip: live-trading KPIs — only on tabs where they're meaningful */}
+        {(t === 'Overview' || t === 'Strategy A' || t === 'Strategy B' || t === 'Portfolio' || t === 'Risk' || t === 'Strategy E') && (
+          <StatStrip
+            pnl={tickState.pnl}
+            pnlPct={tickState.pnlPct}
+            beta={tickState.beta}
+            capital={strategyState.capital}
+            signals={tickState.signals}
+            isLive={isLiveData}
+          />
+        )}
 
         {/* P&L Attribution — shown on Overview, Strategy A, Strategy B tabs */}
         {(t === 'Overview' || t === 'Strategy A' || t === 'Strategy B') && (

@@ -173,10 +173,27 @@ class NavPointModel(BaseModel):
     nifty: float
 
 
+class TradeRecordModel(BaseModel):
+    symbol: str
+    strategy: str  # 'A' or 'B'
+    entry_date: str
+    exit_date: str
+    entry_price: float
+    exit_price: float
+    days_held: int
+    pnl_pct: float
+    pnl_rs: float
+    notional: float
+    weight_pct: float
+    entry_reason: str
+    exit_reason: str
+
+
 class BacktestState(BaseModel):
     strat_a: StrategyStatsModel
     strat_b: StrategyStatsModel
     nav: list[NavPointModel]
+    trades: list[TradeRecordModel] = []
     start_date: str
     end_date: str
     n_days: int

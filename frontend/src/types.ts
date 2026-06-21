@@ -93,10 +93,27 @@ export interface BacktestNavPoint {
   nifty: number
 }
 
+export interface TradeRecord {
+  symbol: string
+  strategy: string      // 'A' | 'B'
+  entry_date: string
+  exit_date: string
+  entry_price: number
+  exit_price: number
+  days_held: number
+  pnl_pct: number       // percent, e.g. +12.3 or -4.5
+  pnl_rs: number        // ₹ P&L on notional
+  notional: number      // ₹ deployed
+  weight_pct: number    // portfolio weight %
+  entry_reason: string
+  exit_reason: string
+}
+
 export interface BacktestState {
   strat_a: BacktestStats
   strat_b: BacktestStats
   nav: BacktestNavPoint[]
+  trades?: TradeRecord[]
   start_date: string
   end_date: string
   n_days: number

@@ -1,13 +1,274 @@
 import type React from 'react'
-import { useMemo, memo } from 'react'
+import { useMemo, memo, useState } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { PanelHeader } from './PanelHeader'
 import { ContextStrip } from './ContextStrip'
 import { MetricTooltip } from './MetricTooltip'
-import type { BacktestState, BacktestNavPoint } from '../types'
+import type { BacktestState, BacktestNavPoint, TradeRecord } from '../types'
 
 interface Props {
   data: BacktestState | null
+}
+
+// ---------------------------------------------------------------------------
+// Projection helpers
+// ---------------------------------------------------------------------------
+
+const TODAY = new Date('2026-06-21')
+
+const WINDOWS: { label: string; years: number | null }[] = [
+  { label: '1Y',  years: 1  },
+  { label: '2Y',  years: 2  },
+  { label: '3Y',  years: 3  },
+  { label: '5Y',  years: 5  },
+  { label: '10Y', years: 10 },
+  { label: 'All', years: null },
+]
+
+const MILESTONES = [
+  { label: 'End of 2026', date: new Date('2026-12-31') },
+  { label: '5 Years · Jun 2031', date: new Date('2031-06-21') },
+  { label: '10 Years · Jun 2036', date: new Date('2036-06-21') },
+]
+
+function filterNavWindow(nav: BacktestNavPoint[], years: number): BacktestNavPoint[] {
+  if (nav.length < 2) return nav
+  const cutoff = new Date(new Date(nav[nav.length - 1].date).getTime() - years * 365.25 * 86400000)
+  const slice = nav.filter(p => new Date(p.date) >= cutoff)
+  if (slice.length < 2) return nav
+  const [ba, bb, bn] = [slice[0].strat_a, slice[0].strat_b, slice[0].nifty]
+  return slice.map(p => ({ date: p.date, strat_a: p.strat_a / ba, strat_b: p.strat_b / bb, nifty: p.nifty / bn }))
+}
+
+function calcCAGR(nav: BacktestNavPoint[]): { a: number; b: number; n: number; yrs: number } {
+  if (nav.length < 2) return { a: 0, b: 0, n: 0, yrs: 0 }
+  const f = nav[0], l = nav[nav.length - 1]
+  const yrs = (new Date(l.date).getTime() - new Date(f.date).getTime()) / (365.25 * 86400000)
+  if (yrs < 0.08) return { a: 0, b: 0, n: 0, yrs }
+  const pw = (r: number) => Math.pow(Math.max(r, 0.001), 1 / yrs) - 1
+  return { a: pw(l.strat_a / f.strat_a), b: pw(l.strat_b / f.strat_b), n: pw(l.nifty / f.nifty), yrs }
+}
+
+function fmtInr(n: number)  { return '₹' + Math.round(n).toLocaleString('en-IN') }
+function fmtCagr(n: number) { return (n >= 0 ? '+' : '') + (n * 100).toFixed(1) + '% p.a.' }
+function yrsFromToday(d: Date) { return Math.max(0, (d.getTime() - TODAY.getTime()) / (365.25 * 86400000)) }
+
+// ---------------------------------------------------------------------------
+// Growth Projection Card
+// ---------------------------------------------------------------------------
+
+function GrowthProjectionCard({
+  allNav,
+  seedCapital,
+  windowYears,
+  onSeedChange,
+  onWindowChange,
+}: {
+  allNav: BacktestNavPoint[]
+  seedCapital: number
+  windowYears: number | null
+  onSeedChange: (v: number) => void
+  onWindowChange: (y: number | null) => void
+}) {
+  const activeNav = windowYears ? filterNavWindow(allNav, windowYears) : allNav
+  const cagr = calcCAGR(activeNav)
+
+  // Historical: what seed capital grows to by backtest end
+  const lastNav  = activeNav[activeNav.length - 1]
+  const histA = seedCapital * (lastNav?.strat_a ?? 1)
+  const histB = seedCapital * (lastNav?.strat_b ?? 1)
+  const histN = seedCapital * (lastNav?.nifty   ?? 1)
+
+  // CAGR comparison across all windows
+  const windowRows = WINDOWS.map(w => {
+    const wNav = w.years ? filterNavWindow(allNav, w.years) : allNav
+    const c = calcCAGR(wNav)
+    const available = c.yrs >= (w.years ? w.years * 0.6 : 0.5)
+    return { ...w, cagr: c, available }
+  })
+  const maxCagrB = Math.max(...windowRows.filter(w => w.available).map(w => Math.abs(w.cagr.b)), 0.01)
+
+  const proj = (cagr: number, milestone: { date: Date }) =>
+    seedCapital * Math.pow(1 + cagr, yrsFromToday(milestone.date))
+
+  const cagrColor = (v: number) => v >= 0.1 ? '#34d27b' : v >= 0 ? C.textMuted : '#ff6b6b'
+
+  return (
+    <div style={{ padding: '18px 18px 16px', borderTop: `1px solid ${C.border}` }}>
+
+      {/* Controls row */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', marginBottom: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontSize: 11, color: C.textSub, fontWeight: 600 }}>Starting Capital</span>
+          <div style={{ position: 'relative' }}>
+            <span style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', fontSize: 11, color: C.gold, fontFamily: FONT.mono, pointerEvents: 'none' }}>₹</span>
+            <input
+              type="number" min={1000} step={5000} value={seedCapital}
+              onChange={e => onSeedChange(Math.max(1000, Number(e.target.value)))}
+              style={{
+                background: C.bgInset, border: `1px solid ${C.borderGold}`,
+                borderRadius: RADIUS.sm, padding: '5px 9px 5px 20px',
+                fontFamily: FONT.mono, fontSize: 12, color: C.textHigh, width: 140, outline: 'none',
+              }}
+            />
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontSize: 11, color: C.textSub, fontWeight: 600 }}>Backtest window</span>
+          <div style={{ display: 'flex', gap: 4 }}>
+            {WINDOWS.map(w => (
+              <button key={w.label} onClick={() => onWindowChange(w.years)} style={{
+                background: windowYears === w.years ? 'rgba(240,180,41,0.14)' : 'transparent',
+                border: `1px solid ${windowYears === w.years ? 'rgba(240,180,41,0.4)' : C.border}`,
+                borderRadius: RADIUS.sm, padding: '4px 9px',
+                fontSize: 10.5, fontWeight: windowYears === w.years ? 700 : 400,
+                color: windowYears === w.years ? C.gold : C.textSub,
+                cursor: 'pointer', fontFamily: FONT.sans,
+              }}>{w.label}</button>
+            ))}
+          </div>
+        </div>
+        <div style={{ marginLeft: 'auto', fontSize: 11, color: C.textVeryFaint, fontFamily: FONT.mono }}>
+          {cagr.yrs > 0 && `${cagr.yrs.toFixed(1)}Y window · A: `}
+          {cagr.yrs > 0 && <span style={{ color: cagrColor(cagr.a) }}>{fmtCagr(cagr.a)}</span>}
+          {cagr.yrs > 0 && ' · B: '}
+          {cagr.yrs > 0 && <span style={{ color: cagrColor(cagr.b) }}>{fmtCagr(cagr.b)}</span>}
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
+
+        {/* Left: Historical outcome + Forward projections */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+
+          {/* Historical outcome */}
+          <div style={{ background: C.bgInset, borderRadius: RADIUS.md, border: `1px solid rgba(255,255,255,0.06)`, padding: '13px 14px' }}>
+            <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.1em', color: C.textSub, fontWeight: 600, marginBottom: 10 }}>
+              Historical Outcome — {fmtInr(seedCapital)} invested at start
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+              {[
+                { label: 'Strat A', val: histA, color: C.gold },
+                { label: 'Strat B', val: histB, color: C.green },
+                { label: 'Nifty',   val: histN, color: C.textSub },
+              ].map(({ label, val, color }) => (
+                <div key={label} style={{ background: C.bgCard, borderRadius: RADIUS.sm, padding: '9px 10px', border: `1px solid ${C.border}` }}>
+                  <div style={{ fontSize: 9.5, color: C.textVeryFaint, textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 4 }}>{label}</div>
+                  <div style={{ fontFamily: FONT.mono, fontSize: 14, fontWeight: 700, color, fontVariantNumeric: 'tabular-nums' }}>{fmtInr(val)}</div>
+                  <div style={{ fontSize: 10, color: val >= seedCapital ? '#34d27b' : '#ff6b6b', fontFamily: FONT.mono, marginTop: 3 }}>
+                    {val >= seedCapital ? '+' : ''}{fmtInr(val - seedCapital)}
+                    {' '}({((val / seedCapital - 1) * 100).toFixed(1)}%)
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div style={{ fontSize: 10, color: C.textVeryFaint, marginTop: 8, fontStyle: 'italic' }}>
+              Over the selected {cagr.yrs.toFixed(1)}-year backtest window · Static allocation · Survivorship bias present
+            </div>
+          </div>
+
+          {/* Forward projections */}
+          <div style={{ background: C.bgInset, borderRadius: RADIUS.md, border: `1px solid rgba(255,255,255,0.06)`, padding: '13px 14px' }}>
+            <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.1em', color: C.textSub, fontWeight: 600, marginBottom: 10 }}>
+              Forward Projection — Starting {fmtInr(seedCapital)} today
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: FONT.mono, fontSize: 12 }}>
+              <thead>
+                <tr style={{ fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '0.06em', color: C.textVeryFaint }}>
+                  <th style={{ textAlign: 'left', padding: '3px 0 7px', fontWeight: 600 }}>Milestone</th>
+                  <th style={{ textAlign: 'right', padding: '3px 0 7px', color: C.gold, fontWeight: 600 }}>Strat A</th>
+                  <th style={{ textAlign: 'right', padding: '3px 0 7px', color: C.green, fontWeight: 600 }}>Strat B</th>
+                  <th style={{ textAlign: 'right', padding: '3px 0 7px', fontWeight: 600 }}>Nifty</th>
+                </tr>
+              </thead>
+              <tbody>
+                {MILESTONES.map(m => {
+                  const pA = proj(cagr.a, m), pB = proj(cagr.b, m), pN = proj(cagr.n, m)
+                  return (
+                    <tr key={m.label} style={{ borderTop: `1px solid rgba(255,255,255,0.05)` }}>
+                      <td style={{ padding: '6px 0', fontSize: 11, color: C.textMuted }}>{m.label}</td>
+                      <td style={{ padding: '6px 0', textAlign: 'right', color: C.gold, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{fmtInr(pA)}</td>
+                      <td style={{ padding: '6px 0', textAlign: 'right', color: C.green, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{fmtInr(pB)}</td>
+                      <td style={{ padding: '6px 0', textAlign: 'right', color: C.textSub, fontVariantNumeric: 'tabular-nums' }}>{fmtInr(pN)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            <div style={{ fontSize: 10, color: C.textVeryFaint, marginTop: 8, fontStyle: 'italic' }}>
+              Assumes backtest CAGR continues unchanged · Not a forecast · Adjust window to see sensitivity
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Window CAGR comparison */}
+        <div style={{ background: C.bgInset, borderRadius: RADIUS.md, border: `1px solid rgba(255,255,255,0.06)`, padding: '13px 14px' }}>
+          <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.1em', color: C.textSub, fontWeight: 600, marginBottom: 12 }}>
+            Window Comparison — How does lookback period affect CAGR?
+          </div>
+          <div style={{ fontSize: 11, color: C.textVeryFaint, lineHeight: 1.5, marginBottom: 14 }}>
+            Each row shows the CAGR you would calculate using only that many years of price history. Shorter windows are more volatile; longer windows smooth out cycles.
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {windowRows.map(w => {
+              const isActive = windowYears === w.years
+              const cagrBPct = w.cagr.b * 100
+              const cagrAPct = w.cagr.a * 100
+              const barWidthB = Math.min(100, (Math.abs(cagrBPct) / (maxCagrB * 100)) * 100)
+              const barWidthA = Math.min(100, (Math.abs(cagrAPct) / (maxCagrB * 100)) * 100)
+              return (
+                <div
+                  key={w.label}
+                  onClick={() => onWindowChange(w.years)}
+                  style={{
+                    background: isActive ? 'rgba(240,180,41,0.07)' : 'transparent',
+                    border: `1px solid ${isActive ? 'rgba(240,180,41,0.3)' : 'transparent'}`,
+                    borderRadius: RADIUS.sm, padding: '8px 10px',
+                    cursor: w.available ? 'pointer' : 'not-allowed',
+                    opacity: w.available ? 1 : 0.35,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                    <span style={{ fontFamily: FONT.mono, fontSize: 11, fontWeight: 700, color: isActive ? C.gold : C.textMuted, minWidth: 30 }}>{w.label}</span>
+                    {!w.available && <span style={{ fontSize: 9.5, color: C.textVeryFaint }}>not enough data</span>}
+                    {w.available && (
+                      <div style={{ display: 'flex', gap: 12, marginLeft: 'auto' }}>
+                        <span style={{ fontSize: 10.5, fontFamily: FONT.mono, color: C.gold }}>A: {fmtCagr(w.cagr.a)}</span>
+                        <span style={{ fontSize: 10.5, fontFamily: FONT.mono, color: C.green }}>B: {fmtCagr(w.cagr.b)}</span>
+                        <span style={{ fontSize: 10.5, fontFamily: FONT.mono, color: C.textVeryFaint }}>N: {fmtCagr(w.cagr.n)}</span>
+                      </div>
+                    )}
+                  </div>
+                  {w.available && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      {/* Strat A bar */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ fontSize: 8.5, color: C.gold, minWidth: 8, fontFamily: FONT.mono }}>A</span>
+                        <div style={{ flex: 1, height: 4, background: 'rgba(255,255,255,0.06)', borderRadius: 2, overflow: 'hidden' }}>
+                          <div style={{ height: '100%', width: `${barWidthA}%`, background: cagrAPct >= 0 ? C.gold : '#ff6b6b', borderRadius: 2, transition: 'width 0.4s' }} />
+                        </div>
+                      </div>
+                      {/* Strat B bar */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ fontSize: 8.5, color: C.green, minWidth: 8, fontFamily: FONT.mono }}>B</span>
+                        <div style={{ flex: 1, height: 4, background: 'rgba(255,255,255,0.06)', borderRadius: 2, overflow: 'hidden' }}>
+                          <div style={{ height: '100%', width: `${barWidthB}%`, background: cagrBPct >= 0 ? C.green : '#ff6b6b', borderRadius: 2, transition: 'width 0.4s' }} />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          <div style={{ fontSize: 10, color: C.textVeryFaint, marginTop: 10, lineHeight: 1.5, fontStyle: 'italic' }}>
+            Click any window to use its CAGR for the projections on the left and to update the NAV chart above.
+          </div>
+        </div>
+
+      </div>
+    </div>
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -260,14 +521,216 @@ function StatsGrid({ data }: { data: BacktestState }) {
 }
 
 // ---------------------------------------------------------------------------
+// Trade Journal
+// ---------------------------------------------------------------------------
+
+type SortKey = 'symbol' | 'entry_date' | 'exit_date' | 'days_held' | 'pnl_pct' | 'pnl_rs' | 'weight_pct'
+type FilterMode = 'all' | 'winners' | 'losers'
+
+function TradeJournal({ trades }: { trades: TradeRecord[] }) {
+  const [filter, setFilter] = useState<FilterMode>('all')
+  const [sortKey, setSortKey] = useState<SortKey>('pnl_pct')
+  const [sortAsc, setSortAsc] = useState(false)
+  const [expandedRow, setExpandedRow] = useState<string | null>(null)
+
+  const filtered = useMemo(() => {
+    let rows = trades
+    if (filter === 'winners') rows = rows.filter(t => t.pnl_pct >= 0)
+    if (filter === 'losers')  rows = rows.filter(t => t.pnl_pct < 0)
+    return [...rows].sort((a, b) => {
+      const va = a[sortKey], vb = b[sortKey]
+      if (typeof va === 'string' && typeof vb === 'string')
+        return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va)
+      return sortAsc ? (va as number) - (vb as number) : (vb as number) - (va as number)
+    })
+  }, [trades, filter, sortKey, sortAsc])
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) setSortAsc(p => !p)
+    else { setSortKey(key); setSortAsc(false) }
+  }
+
+  const winners = trades.filter(t => t.pnl_pct >= 0).length
+  const losers  = trades.length - winners
+  const totalPnl = trades.reduce((s, t) => s + t.pnl_rs, 0)
+
+  const thStyle = (key: SortKey): React.CSSProperties => ({
+    padding: '7px 10px',
+    fontSize: 9.5,
+    fontWeight: 700,
+    textTransform: 'uppercase',
+    letterSpacing: '0.07em',
+    color: sortKey === key ? C.gold : C.textVeryFaint,
+    textAlign: 'right' as const,
+    cursor: 'pointer',
+    userSelect: 'none' as const,
+    whiteSpace: 'nowrap' as const,
+  })
+
+  return (
+    <div style={{ marginTop: 2 }}>
+      {/* Summary bar */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginBottom: 12, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {(['all', 'winners', 'losers'] as FilterMode[]).map(f => (
+            <button key={f} onClick={() => setFilter(f)} style={{
+              background: filter === f ? 'rgba(240,180,41,0.12)' : 'transparent',
+              border: `1px solid ${filter === f ? 'rgba(240,180,41,0.3)' : C.border}`,
+              borderRadius: RADIUS.sm, padding: '4px 12px',
+              fontSize: 11, color: filter === f ? C.gold : C.textSub,
+              cursor: 'pointer', fontFamily: FONT.sans, textTransform: 'capitalize',
+            }}>
+              {f === 'all' ? `All (${trades.length})` : f === 'winners' ? `Winners (${winners})` : `Losers (${losers})`}
+            </button>
+          ))}
+        </div>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 20 }}>
+          <span style={{ fontSize: 11, color: C.textVeryFaint }}>
+            Net P&L: <span style={{ fontFamily: FONT.mono, color: totalPnl >= 0 ? '#34d27b' : '#ff6b6b', fontWeight: 700 }}>
+              {totalPnl >= 0 ? '+' : ''}₹{Math.abs(Math.round(totalPnl)).toLocaleString('en-IN')}
+            </span>
+          </span>
+          <span style={{ fontSize: 11, color: C.textVeryFaint }}>
+            Win rate: <span style={{ fontFamily: FONT.mono, color: C.textMuted, fontWeight: 600 }}>
+              {trades.length > 0 ? ((winners / trades.length) * 100).toFixed(0) : 0}%
+            </span>
+          </span>
+        </div>
+      </div>
+
+      {/* Table */}
+      <div style={{ overflowX: 'auto', border: `1px solid ${C.border}`, borderRadius: RADIUS.md, overflow: 'hidden' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: FONT.mono, fontSize: 12 }}>
+          <thead>
+            <tr style={{ background: C.bgHeader, borderBottom: `1px solid ${C.border}` }}>
+              <th style={{ ...thStyle('symbol'), textAlign: 'left', paddingLeft: 14 }} onClick={() => toggleSort('symbol')}>
+                Stock {sortKey === 'symbol' && (sortAsc ? '▲' : '▼')}
+              </th>
+              <th style={thStyle('entry_date')} onClick={() => toggleSort('entry_date')}>
+                Bought {sortKey === 'entry_date' && (sortAsc ? '▲' : '▼')}
+              </th>
+              <th style={{ ...thStyle('entry_date'), cursor: 'default', color: C.textVeryFaint }}>
+                Buy Price
+              </th>
+              <th style={thStyle('exit_date')} onClick={() => toggleSort('exit_date')}>
+                Sold {sortKey === 'exit_date' && (sortAsc ? '▲' : '▼')}
+              </th>
+              <th style={{ ...thStyle('exit_date'), cursor: 'default', color: C.textVeryFaint }}>
+                Sell Price
+              </th>
+              <th style={thStyle('days_held')} onClick={() => toggleSort('days_held')}>
+                Days {sortKey === 'days_held' && (sortAsc ? '▲' : '▼')}
+              </th>
+              <th style={thStyle('pnl_pct')} onClick={() => toggleSort('pnl_pct')}>
+                P&L % {sortKey === 'pnl_pct' && (sortAsc ? '▲' : '▼')}
+              </th>
+              <th style={thStyle('pnl_rs')} onClick={() => toggleSort('pnl_rs')}>
+                P&L ₹ {sortKey === 'pnl_rs' && (sortAsc ? '▲' : '▼')}
+              </th>
+              <th style={thStyle('weight_pct')} onClick={() => toggleSort('weight_pct')}>
+                Wt% {sortKey === 'weight_pct' && (sortAsc ? '▲' : '▼')}
+              </th>
+              <th style={{ ...thStyle('symbol'), cursor: 'default', color: C.textVeryFaint, paddingRight: 14 }}>
+                Reasons
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((t) => {
+              const isExp = expandedRow === t.symbol
+              const pnlColor = t.pnl_pct >= 0 ? '#34d27b' : '#ff6b6b'
+              return (
+                <>
+                  <tr
+                    key={t.symbol}
+                    onClick={() => setExpandedRow(isExp ? null : t.symbol)}
+                    style={{
+                      borderTop: `1px solid rgba(255,255,255,0.04)`,
+                      cursor: 'pointer',
+                      background: isExp ? 'rgba(240,180,41,0.04)' : 'transparent',
+                      transition: 'background 0.15s',
+                    }}
+                    onMouseEnter={e => { if (!isExp) e.currentTarget.style.background = 'rgba(255,255,255,0.02)' }}
+                    onMouseLeave={e => { if (!isExp) e.currentTarget.style.background = 'transparent' }}
+                  >
+                    <td style={{ padding: '8px 10px 8px 14px', color: C.textHigh, fontWeight: 700 }}>{t.symbol}</td>
+                    <td style={{ padding: '8px 10px', color: C.textSub, textAlign: 'right' }}>{t.entry_date}</td>
+                    <td style={{ padding: '8px 10px', color: C.textMuted, textAlign: 'right' }}>₹{t.entry_price.toLocaleString('en-IN')}</td>
+                    <td style={{ padding: '8px 10px', color: C.textSub, textAlign: 'right' }}>{t.exit_date}</td>
+                    <td style={{ padding: '8px 10px', color: C.textMuted, textAlign: 'right' }}>₹{t.exit_price.toLocaleString('en-IN')}</td>
+                    <td style={{ padding: '8px 10px', color: C.textVeryFaint, textAlign: 'right' }}>{t.days_held}d</td>
+                    <td style={{ padding: '8px 10px', color: pnlColor, fontWeight: 700, textAlign: 'right' }}>
+                      {t.pnl_pct >= 0 ? '+' : ''}{t.pnl_pct.toFixed(1)}%
+                    </td>
+                    <td style={{ padding: '8px 10px', color: pnlColor, textAlign: 'right' }}>
+                      {t.pnl_rs >= 0 ? '+' : ''}₹{Math.abs(Math.round(t.pnl_rs)).toLocaleString('en-IN')}
+                    </td>
+                    <td style={{ padding: '8px 10px', color: C.textVeryFaint, textAlign: 'right' }}>{t.weight_pct.toFixed(1)}%</td>
+                    <td style={{ padding: '8px 14px 8px 10px', textAlign: 'right' }}>
+                      <span style={{ fontSize: 10, color: isExp ? C.gold : C.textVeryFaint }}>
+                        {isExp ? '▲ hide' : '▸ show'}
+                      </span>
+                    </td>
+                  </tr>
+                  {isExp && (
+                    <tr key={t.symbol + '-exp'} style={{ background: 'rgba(240,180,41,0.03)' }}>
+                      <td colSpan={10} style={{ padding: '10px 14px 14px' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                          <div style={{ background: 'rgba(52,210,123,0.06)', border: '1px solid rgba(52,210,123,0.18)', borderRadius: RADIUS.sm, padding: '10px 12px' }}>
+                            <div style={{ fontSize: 9, fontWeight: 700, color: '#34d27b', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 6 }}>
+                              Entry Reason
+                            </div>
+                            <div style={{ fontSize: 11, color: C.textSub, lineHeight: 1.6 }}>{t.entry_reason}</div>
+                          </div>
+                          <div style={{ background: 'rgba(255,107,107,0.06)', border: '1px solid rgba(255,107,107,0.18)', borderRadius: RADIUS.sm, padding: '10px 12px' }}>
+                            <div style={{ fontSize: 9, fontWeight: 700, color: '#ff6b6b', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 6 }}>
+                              Exit Reason
+                            </div>
+                            <div style={{ fontSize: 11, color: C.textSub, lineHeight: 1.6 }}>{t.exit_reason}</div>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </>
+              )
+            })}
+          </tbody>
+        </table>
+
+        {filtered.length === 0 && (
+          <div style={{ padding: '32px 0', textAlign: 'center', color: C.textVeryFaint, fontSize: 12 }}>
+            No trades to display for this filter.
+          </div>
+        )}
+      </div>
+
+      <div style={{ marginTop: 8, fontSize: 10, color: C.textVeryFaint, fontStyle: 'italic' }}>
+        Trade log reflects static-allocation backtest. Click any row to expand entry and exit reasons. One record per holding — backtest uses today's weights applied backward through history.
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Main panel
 // ---------------------------------------------------------------------------
 
 export function BacktestPanel({ data }: Props) {
+  const [seedCapital,  setSeedCapital]  = useState(25000)
+  const [windowYears,  setWindowYears]  = useState<number | null>(null)
+
+  const activeNav = useMemo(() => {
+    if (!data?.nav.length) return []
+    return windowYears ? filterNavWindow(data.nav, windowYears) : data.nav
+  }, [data?.nav, windowYears])
+
   if (!data) return null
 
-  const finalNavA = data.nav[data.nav.length - 1]?.strat_a ?? 1
-  const finalNavB = data.nav[data.nav.length - 1]?.strat_b ?? 1
+  const lastActive = activeNav[activeNav.length - 1]
+  const finalNavA = lastActive?.strat_a ?? 1
+  const finalNavB = lastActive?.strat_b ?? 1
+  const windowLabel = windowYears ? `${windowYears}Y` : 'All'
 
   return (
     <div style={{
@@ -277,12 +740,12 @@ export function BacktestPanel({ data }: Props) {
       overflow: 'hidden',
     }}>
       <PanelHeader
-        title="Backtest — 5Y NAV Simulation"
+        title={`Backtest — NAV Simulation (${windowLabel} window)`}
         right={
           <span style={{ fontSize: 11, fontFamily: FONT.mono, display: 'flex', gap: 14 }}>
             <span style={{ color: C.gold }}>A: {((finalNavA - 1) * 100).toFixed(1)}%</span>
             <span style={{ color: C.green }}>B: {((finalNavB - 1) * 100).toFixed(1)}%</span>
-            <span style={{ color: C.textDim }}>total return</span>
+            <span style={{ color: C.textDim }}>total return · {windowLabel}</span>
           </span>
         }
       />
@@ -295,9 +758,9 @@ export function BacktestPanel({ data }: Props) {
       />
 
       <div style={{ display: 'flex', gap: 0, padding: '16px 18px 18px' }}>
-        {/* Chart — takes ~65% */}
+        {/* Chart — takes ~65%, updates with selected window */}
         <div style={{ flex: '0 0 65%', minWidth: 0 }}>
-          <NavChart nav={data.nav} />
+          <NavChart nav={activeNav} />
         </div>
 
         {/* Divider */}
@@ -320,6 +783,32 @@ export function BacktestPanel({ data }: Props) {
       }}>
         Backtest applies today's Nifty 500 universe. Survivorship bias present — equities delisted during the test window are excluded. Results are not forward-looking forecasts.
       </div>
+
+      {/* Growth Projections */}
+      <GrowthProjectionCard
+        allNav={data.nav}
+        seedCapital={seedCapital}
+        windowYears={windowYears}
+        onSeedChange={setSeedCapital}
+        onWindowChange={setWindowYears}
+      />
+
+      {/* Trade Journal */}
+      {data.trades && data.trades.length > 0 && (
+        <div style={{ borderTop: `1px solid ${C.border}` }}>
+          <div style={{ padding: '14px 18px 4px', display: 'flex', alignItems: 'baseline', gap: 10 }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: C.textHigh, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Trade Journal
+            </span>
+            <span style={{ fontSize: 11, color: C.textVeryFaint }}>
+              — when each stock was bought, sold, at what price, and why
+            </span>
+          </div>
+          <div style={{ padding: '0 18px 18px' }}>
+            <TradeJournal trades={data.trades} />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

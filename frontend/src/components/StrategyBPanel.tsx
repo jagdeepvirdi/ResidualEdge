@@ -225,6 +225,102 @@ function CapitalLedger({
   )
 }
 
+type BWeightMode = 'score' | 'equal'
+
+function HypotheticalAllocationB({ holdings }: { holdings: Holding[] }) {
+  const [capital, setCapital] = useState(25000)
+  const [mode, setMode] = useState<BWeightMode>('score')
+
+  if (holdings.length === 0) return null
+
+  const totalWeight = holdings.reduce((s, h) => s + h.wt, 0) || 1
+  const rows = holdings.map((h) => {
+    const weight = mode === 'equal' ? 1 / holdings.length : h.wt / totalWeight
+    const allocated = capital * weight
+    return { ...h, weight, allocated }
+  })
+
+  return (
+    <div style={{ background: C.bgInset, border: `1px solid rgba(255,255,255,0.06)`, borderRadius: RADIUS.md, padding: '13px 14px' }}>
+      <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.1em', color: C.textSub, fontWeight: 600, marginBottom: 11 }}>
+        Hypothetical Allocation — How Would Your Capital Be Split?
+      </div>
+      <div style={{ fontSize: 11, color: C.textVeryFaint, lineHeight: 1.5, marginBottom: 12 }}>
+        Enter any amount to see how the Elastic-Net model would allocate it across the current {holdings.length} ranked holdings.
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <label style={{ fontSize: 11, color: C.textSub }}>Capital (₹)</label>
+          <input
+            type="number" min={1000} step={5000} value={capital}
+            onChange={(e) => setCapital(Math.max(1000, Number(e.target.value)))}
+            style={{
+              background: C.bgCard, border: `1px solid ${C.border}`,
+              borderRadius: RADIUS.sm, padding: '4px 9px',
+              fontFamily: FONT.mono, fontSize: 11, color: C.textHigh, width: 130, outline: 'none',
+            }}
+          />
+        </div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {(['score', 'equal'] as BWeightMode[]).map((m) => (
+            <button
+              key={m}
+              onClick={() => setMode(m)}
+              style={{
+                background: mode === m ? 'rgba(240,180,41,0.12)' : 'transparent',
+                border: `1px solid ${mode === m ? 'rgba(240,180,41,0.3)' : C.border}`,
+                borderRadius: RADIUS.sm, padding: '4px 10px',
+                fontSize: 10.5, color: mode === m ? C.gold : C.textSub,
+                cursor: 'pointer', fontFamily: FONT.sans,
+              }}
+            >
+              {m === 'score' ? 'EN-score weight' : 'Equal weight'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: FONT.mono }}>
+          <thead>
+            <tr style={{ fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '0.07em', color: C.textVeryFaint }}>
+              {['#', 'Ticker', 'EN Score', 'Weight', '₹ Allocated'].map((h, i) => (
+                <th key={h} style={{ textAlign: i <= 1 ? 'left' : 'right', padding: '4px 8px 8px', fontWeight: 600 }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.tkr} style={{ borderTop: `1px solid rgba(255,255,255,0.04)` }}>
+                <td style={{ padding: '6px 8px', fontSize: 10.5, color: C.textVeryFaint }}>{String(i + 1).padStart(2, '0')}</td>
+                <td style={{ padding: '6px 8px', fontSize: 12, color: C.textHigh, fontWeight: 600 }}>{r.tkr}</td>
+                <td style={{ padding: '6px 8px', fontSize: 11, color: '#c9b06a', textAlign: 'right' }}>{r.score.toFixed(2)}</td>
+                <td style={{ padding: '6px 8px', fontSize: 11, color: C.textMuted, textAlign: 'right' }}>{(r.weight * 100).toFixed(1)}%</td>
+                <td style={{ padding: '6px 8px', fontSize: 12, color: C.textMid, textAlign: 'right', fontWeight: 600 }}>
+                  ₹{Math.round(r.allocated).toLocaleString('en-IN')}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr style={{ borderTop: `2px solid rgba(255,255,255,0.1)` }}>
+              <td colSpan={4} style={{ padding: '7px 8px', fontSize: 10.5, fontWeight: 600, color: C.textSub }}>TOTAL</td>
+              <td style={{ padding: '7px 8px', fontSize: 12, color: C.gold, fontWeight: 700, textAlign: 'right', fontFamily: FONT.mono }}>
+                ₹{capital.toLocaleString('en-IN')}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div style={{ marginTop: 10, fontSize: 10, color: C.textVeryFaint, lineHeight: 1.5, fontStyle: 'italic' }}>
+        Hypothetical research scenario only. Not a trade recommendation. Weights are Elastic-Net scores normalised to 100%, capped at 15% per stock. Rebalanced monthly.
+      </div>
+    </div>
+  )
+}
+
 function DividendTracker({ dividends }: { dividends: DividendRow[] }) {
   const dvMap: Record<string, string> = { up: C.gold, paid: '#34d27b', announced: C.textSub }
   return (
@@ -454,6 +550,10 @@ export function StrategyBPanel({
           />
           <DividendTracker dividends={dividends} />
         </div>
+
+        <div style={{ marginTop: 16 }}>
+          <HypotheticalAllocationB holdings={holdings} />
+        </div>
       </div>
 
       {/* CSV Import Preview Modal */}
@@ -490,16 +590,16 @@ export function StrategyBPanel({
                 Cancel ✕
               </button>
             </div>
-            
+
             <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ fontSize: 11.5, color: C.textSub, lineHeight: 1.5 }}>
                 Verify the extracted holdings before committing them. This will overwrite the active holdings list.
               </div>
-              
+
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1.2fr', gap: 8, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.07em', color: C.textVeryFaint, fontWeight: 600, paddingBottom: 6, borderBottom: `1px solid ${C.border}` }}>
                 <span>Symbol</span><span style={{ textAlign: 'right' }}>Qty</span><span style={{ textAlign: 'right' }}>Buy Price</span><span style={{ textAlign: 'center' }}>Buy Date</span>
               </div>
-              
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 250, overflowY: 'auto' }}>
                 {previewHoldings.map((h, idx) => (
                   <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1.2fr', gap: 8, fontSize: 11, color: C.textMuted, fontFamily: FONT.mono, alignItems: 'center' }}>
@@ -510,7 +610,7 @@ export function StrategyBPanel({
                   </div>
                 ))}
               </div>
-              
+
               <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 14, borderTop: `1px solid ${C.border}`, paddingTop: 14 }}>
                 <button
                   onClick={() => setPreviewModalOpen(false)}
