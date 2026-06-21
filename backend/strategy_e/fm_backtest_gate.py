@@ -58,6 +58,76 @@ from strategy_e.cointegration import (
     _load_price_series,
 )
 
+
+def _load_prices_with_yf_fallback(
+    symbol_a: str, symbol_b: str, lookback_days: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Load aligned close prices — tries DB first, falls back to Yahoo Finance (.NS suffix).
+    Fallback is silent if yfinance / curl_cffi is unavailable.
+    """
+    close_a, close_b = _load_price_series(symbol_a, symbol_b, lookback_days)
+    if close_a.size > 0 and close_b.size > 0:
+        return close_a, close_b
+
+    # DB empty or unreachable — try yfinance
+    log.info(
+        "DB returned no data for %s/%s — trying Yahoo Finance …", symbol_a, symbol_b
+    )
+    try:
+        import yfinance as yf  # type: ignore
+        from datetime import date, timedelta
+
+        try:
+            from yf_session import get_session
+
+            sess = get_session()
+        except Exception:
+            sess = None
+
+        end = date.today()
+        start = end - timedelta(days=lookback_days + 60)
+        tickers = [f"{symbol_a}.NS", f"{symbol_b}.NS"]
+        kw = {
+            "start": str(start),
+            "end": str(end),
+            "auto_adjust": True,
+            "progress": False,
+        }
+        if sess is not None:
+            kw["session"] = sess
+
+        df = yf.download(tickers, **kw)["Close"]
+        df = df.dropna()
+        if df.empty or df.shape[1] < 2:
+            log.warning(
+                "Yahoo Finance returned no usable data for %s/%s", symbol_a, symbol_b
+            )
+            return np.array([]), np.array([])
+
+        col_a = f"{symbol_a}.NS"
+        col_b = f"{symbol_b}.NS"
+        if col_a not in df.columns or col_b not in df.columns:
+            log.warning(
+                "Yahoo Finance columns missing for %s/%s — got %s",
+                symbol_a,
+                symbol_b,
+                list(df.columns),
+            )
+            return np.array([]), np.array([])
+
+        log.info(
+            "Yahoo Finance: %d aligned bars for %s/%s", len(df), symbol_a, symbol_b
+        )
+        return df[col_a].to_numpy(dtype=float), df[col_b].to_numpy(dtype=float)
+
+    except Exception as exc:
+        log.warning(
+            "Yahoo Finance fallback failed for %s/%s: %s", symbol_a, symbol_b, exc
+        )
+        return np.array([]), np.array([])
+
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s  %(levelname)-8s  %(name)s  %(message)s",
@@ -241,7 +311,9 @@ def _evaluate_pair(pair: PairConfig) -> list[FoldResult]:
 
     Returns one FoldResult per fold, or [] if insufficient data.
     """
-    close_a, close_b = _load_price_series(pair.symbol_a, pair.symbol_b, LOOKBACK_DAYS)
+    close_a, close_b = _load_prices_with_yf_fallback(
+        pair.symbol_a, pair.symbol_b, LOOKBACK_DAYS
+    )
     n = min(len(close_a), len(close_b))
 
     min_required = CONTEXT_DAYS + MIN_FOLDS * TEST_DAYS

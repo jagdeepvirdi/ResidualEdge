@@ -7,6 +7,7 @@ load_pairs_from_config(): loads strategy_e_pairs.json (frozen params).
 
 Safety: read-only (DB reads + statsmodels computation). No broker calls.
 """
+
 from __future__ import annotations
 
 import json
@@ -19,30 +20,49 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-_PAIRS_CONFIG_PATH = Path("data/config/strategy_e_pairs.json")
+_PAIRS_CONFIG_PATH = (
+    Path(__file__).parents[2] / "data" / "config" / "strategy_e_pairs.json"
+)
 
 # Sector-clustered candidate pairs for the weekly scanner.
 # Cointegration across unrelated sectors is mostly spurious — only
 # same-sector peers with shared fundamental drivers are tested.
 _SECTOR_CANDIDATE_PAIRS: list[tuple[str, str]] = [
     # Steel / Metals
-    ("JINDALSTEL", "TATASTEEL"), ("JINDALSTEL", "SAIL"), ("TATASTEEL", "SAIL"),
-    ("NMDC", "TATASTEEL"), ("NMDC", "SAIL"),
+    ("JINDALSTEL", "TATASTEEL"),
+    ("JINDALSTEL", "SAIL"),
+    ("TATASTEEL", "SAIL"),
+    ("NMDC", "TATASTEEL"),
+    ("NMDC", "SAIL"),
     # PSU Banks
-    ("BANKBARODA", "CANBK"), ("BANKINDIA", "SBIN"),
-    ("BANKBARODA", "BANKINDIA"), ("CANBK", "BANKINDIA"),
+    ("BANKBARODA", "CANBK"),
+    ("BANKINDIA", "SBIN"),
+    ("BANKBARODA", "BANKINDIA"),
+    ("CANBK", "BANKINDIA"),
     # PSU Infrastructure / Railways
-    ("IRCON", "IRFC"), ("IRCON", "RVNL"), ("IRFC", "RVNL"), ("IRCTC", "CONCOR"),
+    ("IRCON", "IRFC"),
+    ("IRCON", "RVNL"),
+    ("IRFC", "RVNL"),
+    ("IRCTC", "CONCOR"),
     # Power / Utilities
-    ("NTPC", "POWERGRID"), ("NHPC", "SJVN"), ("TATAPOWER", "ADANIPOWER"),
+    ("NTPC", "POWERGRID"),
+    ("NHPC", "SJVN"),
+    ("TATAPOWER", "ADANIPOWER"),
     # IT Majors
-    ("TCS", "INFY"), ("TCS", "WIPRO"), ("INFY", "WIPRO"), ("HCLTECH", "TECHM"),
+    ("TCS", "INFY"),
+    ("TCS", "WIPRO"),
+    ("INFY", "WIPRO"),
+    ("HCLTECH", "TECHM"),
     # Private Banks
-    ("HDFCBANK", "ICICIBANK"), ("AXISBANK", "ICICIBANK"), ("KOTAKBANK", "HDFCBANK"),
+    ("HDFCBANK", "ICICIBANK"),
+    ("AXISBANK", "ICICIBANK"),
+    ("KOTAKBANK", "HDFCBANK"),
     # Pharma
-    ("SUNPHARMA", "CIPLA"), ("DRREDDY", "LUPIN"),
+    ("SUNPHARMA", "CIPLA"),
+    ("DRREDDY", "LUPIN"),
     # Cement
-    ("ULTRACEMCO", "SHREECEM"), ("AMBUJACEM", "ACC"),
+    ("ULTRACEMCO", "SHREECEM"),
+    ("AMBUJACEM", "ACC"),
 ]
 
 
@@ -51,13 +71,15 @@ class PairConfig:
     pair_id: str
     symbol_a: str
     symbol_b: str
-    hedge_ratio: float           # OLS coeff: price_a ≈ α + β × price_b (frozen at training)
-    half_life: float             # mean-reversion half-life in trading days
-    oos_sharpe: float            # out-of-sample Sharpe on simulated paper entries
+    hedge_ratio: float  # OLS coeff: price_a ≈ α + β × price_b (frozen at training)
+    half_life: float  # mean-reversion half-life in trading days
+    oos_sharpe: float  # out-of-sample Sharpe on simulated paper entries
     entry_z: float = 2.0
     exit_z: float = 0.5
     stop_z: float = 3.5
-    params_computed_through: str = ""   # ISO date; warn if > STRATEGY_E_PAIRS_MAX_AGE_DAYS old
+    params_computed_through: str = (
+        ""  # ISO date; warn if > STRATEGY_E_PAIRS_MAX_AGE_DAYS old
+    )
 
 
 @dataclass
@@ -102,6 +124,7 @@ def load_pairs_from_config(path: Path = _PAIRS_CONFIG_PATH) -> list[PairConfig]:
 
 def _warn_stale_params(pairs: list[PairConfig]) -> None:
     import config
+
     today = date.today()
     max_age = config.STRATEGY_E_PAIRS_MAX_AGE_DAYS
     for p in pairs:
@@ -112,7 +135,9 @@ def _warn_stale_params(pairs: list[PairConfig]) -> None:
             if age > max_age:
                 log.warning(
                     "Pair %s: params %d days old (limit=%d) — re-run scan_pairs() to refresh.",
-                    p.pair_id, age, max_age,
+                    p.pair_id,
+                    age,
+                    max_age,
                 )
         except ValueError:
             pass
@@ -185,16 +210,20 @@ def _compute_oos_sharpe(
     """Simulated paper Sharpe on the last 1/3 of data (OOS period)."""
     try:
         n = len(close_a)
-        oos_a = close_a[int(n * 2 / 3):]
-        oos_b = close_b[int(n * 2 / 3):]
+        oos_a = close_a[int(n * 2 / 3) :]
+        oos_b = close_b[int(n * 2 / 3) :]
         if len(oos_a) < 20:
             return 0.0
 
         window = max(20, int(half_life * 4))
         spread = oos_a - hedge_ratio * oos_b
 
-        rolling_mean = np.array([spread[max(0, i - window):i].mean() for i in range(1, len(spread) + 1)])
-        rolling_std  = np.array([spread[max(0, i - window):i].std()  for i in range(1, len(spread) + 1)])
+        rolling_mean = np.array(
+            [spread[max(0, i - window) : i].mean() for i in range(1, len(spread) + 1)]
+        )
+        rolling_std = np.array(
+            [spread[max(0, i - window) : i].std() for i in range(1, len(spread) + 1)]
+        )
 
         z = np.where(rolling_std > 1e-9, (spread - rolling_mean) / rolling_std, 0.0)
 
@@ -202,8 +231,10 @@ def _compute_oos_sharpe(
         daily_pnl: list[float] = []
         for i in range(1, len(z)):
             if position == 0:
-                if   z[i - 1] < -entry_z: position =  1
-                elif z[i - 1] >  entry_z: position = -1
+                if z[i - 1] < -entry_z:
+                    position = 1
+                elif z[i - 1] > entry_z:
+                    position = -1
             elif abs(z[i - 1]) < 0.5 or abs(z[i - 1]) > 3.5:
                 position = 0
             ret = (spread[i] - spread[i - 1]) / (abs(spread[i - 1]) + 1e-9)
@@ -241,19 +272,24 @@ def scan_pairs(
     try:
         from statsmodels.tsa.stattools import coint as eg_coint
     except ImportError:
-        log.error("statsmodels not installed — pip install statsmodels. scan_pairs() returning []")
+        log.error(
+            "statsmodels not installed — pip install statsmodels. scan_pairs() returning []"
+        )
         return []
 
     import config
-    p_thr    = config.STRATEGY_E_COINT_PVALUE
-    min_sh   = min_sharpe if min_sharpe is not None else config.STRATEGY_E_MIN_SHARPE
-    entry_z  = config.STRATEGY_E_ENTRY_Z
-    exit_z   = config.STRATEGY_E_EXIT_Z
-    stop_z   = config.STRATEGY_E_STOP_Z
-    today    = date.today().isoformat()
+
+    p_thr = config.STRATEGY_E_COINT_PVALUE
+    min_sh = min_sharpe if min_sharpe is not None else config.STRATEGY_E_MIN_SHARPE
+    entry_z = config.STRATEGY_E_ENTRY_Z
+    exit_z = config.STRATEGY_E_EXIT_Z
+    stop_z = config.STRATEGY_E_STOP_Z
+    today = date.today().isoformat()
     scan_set = candidate_pairs or _SECTOR_CANDIDATE_PAIRS
 
-    log.info("Coint scan: %d candidate pairs, lookback=%dd", len(scan_set), lookback_days)
+    log.info(
+        "Coint scan: %d candidate pairs, lookback=%dd", len(scan_set), lookback_days
+    )
     results: list[PairConfig] = []
 
     for sym_a, sym_b in scan_set:
@@ -280,15 +316,28 @@ def scan_pairs(
         if oos_sh < min_sh:
             continue
 
-        results.append(PairConfig(
-            pair_id=f"{sym_a}_{sym_b}",
-            symbol_a=sym_a, symbol_b=sym_b,
-            hedge_ratio=round(hedge, 4), half_life=round(hl, 1),
-            oos_sharpe=round(oos_sh, 4),
-            entry_z=entry_z, exit_z=exit_z, stop_z=stop_z,
-            params_computed_through=today,
-        ))
-        log.info("Pass %s/%s: p=%.4f hl=%.1fd OOS Sharpe=%.3f", sym_a, sym_b, p_value, hl, oos_sh)
+        results.append(
+            PairConfig(
+                pair_id=f"{sym_a}_{sym_b}",
+                symbol_a=sym_a,
+                symbol_b=sym_b,
+                hedge_ratio=round(hedge, 4),
+                half_life=round(hl, 1),
+                oos_sharpe=round(oos_sh, 4),
+                entry_z=entry_z,
+                exit_z=exit_z,
+                stop_z=stop_z,
+                params_computed_through=today,
+            )
+        )
+        log.info(
+            "Pass %s/%s: p=%.4f hl=%.1fd OOS Sharpe=%.3f",
+            sym_a,
+            sym_b,
+            p_value,
+            hl,
+            oos_sh,
+        )
 
     results.sort(key=lambda x: x.oos_sharpe, reverse=True)
     log.info("Coint scan done: %d/%d passed", len(results), len(scan_set))
@@ -310,35 +359,60 @@ def health_check_pairs(
         return []
 
     import config
+
     warn_thr = config.STRATEGY_E_HEALTH_PVALUE_WARN
     today = date.today().isoformat()
     results: list[HealthResult] = []
 
     for pair in pairs:
-        close_a, close_b = _load_price_series(pair.symbol_a, pair.symbol_b, lookback_days)
+        close_a, close_b = _load_price_series(
+            pair.symbol_a, pair.symbol_b, lookback_days
+        )
 
         if close_a.size < 30:
-            log.warning("Health %s: insufficient data (%d rows) → UNHEALTHY", pair.pair_id, close_a.size)
-            results.append(HealthResult(pair.pair_id, pair.symbol_a, pair.symbol_b, 1.0, False, today))
+            log.warning(
+                "Health %s: insufficient data (%d rows) → UNHEALTHY",
+                pair.pair_id,
+                close_a.size,
+            )
+            results.append(
+                HealthResult(
+                    pair.pair_id, pair.symbol_a, pair.symbol_b, 1.0, False, today
+                )
+            )
             continue
 
         try:
             _, p_value, _ = eg_coint(close_a, close_b)
         except Exception as exc:
             log.warning("Health %s: EG test failed (%s) → UNHEALTHY", pair.pair_id, exc)
-            results.append(HealthResult(pair.pair_id, pair.symbol_a, pair.symbol_b, 1.0, False, today))
+            results.append(
+                HealthResult(
+                    pair.pair_id, pair.symbol_a, pair.symbol_b, 1.0, False, today
+                )
+            )
             continue
 
         is_healthy = p_value <= warn_thr
         if not is_healthy:
             log.warning(
                 "Coint health WARNING: %s — p=%.4f > %.4f (may have broken cointegration)",
-                pair.pair_id, p_value, warn_thr,
+                pair.pair_id,
+                p_value,
+                warn_thr,
             )
         else:
             log.info("Health %s: p=%.4f ✓", pair.pair_id, p_value)
 
-        results.append(HealthResult(pair.pair_id, pair.symbol_a, pair.symbol_b,
-                                    round(p_value, 6), is_healthy, today))
+        results.append(
+            HealthResult(
+                pair.pair_id,
+                pair.symbol_a,
+                pair.symbol_b,
+                round(p_value, 6),
+                is_healthy,
+                today,
+            )
+        )
 
     return results
