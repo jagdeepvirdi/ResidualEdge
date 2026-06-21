@@ -6,7 +6,21 @@ All notable changes are documented here. Entries are reverse-chronological.
 
 ## [Unreleased]
 
+---
+
+## [0.9.0] — 2026-06-21
+
 ### Added
+- Backtest trade journal: `TradeRecord` dataclass (backend) → `TradeRecordModel` (SSE) → `TradeRecord` TS interface → `TradeJournal` UI component with All/Winners/Losers tabs, expandable per-row entry/exit reason cards
+- Backtest growth projections: `GrowthProjectionCard` with seed capital input, historical outcome tiles, forward projection table (EOY 2026 / +5Y / +10Y), CAGR window comparison bars (1Y/2Y/3Y/5Y/10Y/All)
+- Strategy B hypothetical allocation panel: capital input + EN-score vs equal-weight mode toggle, mirroring Strategy D UX
+- StatStrip scoped to trading-relevant tabs only (Overview, Strategy A, Strategy B, Portfolio, Risk, Strategy E); hidden on Universe, Strategy C, Strategy D, Backtests, Logs, Research, About
+
+### Changed
+- `BacktestPanel` converted from stateless memo component to stateful; NAV chart now shows window-filtered, re-normalised series
+- `_simulate_strategy_b()` returns 4-tuple including trade records; `BacktestResult.trades` field added
+
+### Previous (9-A / 2-B / 2-F / 2-G polish)
 - Priority 9-A: `mypy.ini` (strict), `requirements-dev.txt`, `.pre-commit-config.yaml`
 - Priority 9-A: Sentry frontend error capture (`@sentry/react`, `VITE_SENTRY_DSN`-gated)
 - Priority 9-A: `/demo` endpoint restricted to localhost (HTTP 403 for remote callers)

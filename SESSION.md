@@ -20,6 +20,51 @@
 
 ---
 
+## 2026-06-21 — UI Polish: StatStrip Scoping, Hypothetical Allocation, Trade Journal & Growth Projections
+
+### What changed
+
+**`frontend/src/App.tsx`**
+- `<StatStrip>` now rendered conditionally — only on Overview, Strategy A, Strategy B, Portfolio, Risk, Strategy E tabs. Hidden on Universe, Strategy C, Strategy D, Backtests, Logs, Research, About (those pages have no live P&L or capital to display).
+
+**`frontend/src/components/StrategyBPanel.tsx`**
+- Added `HypotheticalAllocationB` component: capital input (default ₹25,000, min ₹1,000), weight mode toggle (EN-score weight vs equal weight), allocation table (# / Ticker / EN Score / Weight% / ₹ Allocated), footer totals row. Mirrors the Strategy D hypothetical allocation UX.
+
+**`backend/backtest/engine.py`**
+- Added `TradeRecord` dataclass (13 fields: symbol, strategy, entry/exit date & price, days held, P&L %, P&L ₹, notional, weight %, entry reason, exit reason).
+- `_simulate_strategy_b()` now returns a 4-tuple `(returns, nav, dates, trades)` — one `TradeRecord` per holding. Entry = first price date, exit = last price date. Entry reason constructed from EN rank, div yield, weight, Kelly fraction. Exit reason reflects profit vs. loss framing.
+- `BacktestResult` extended with `trades: list[TradeRecord]`.
+
+**`backend/sse_server.py`**
+- Added `TradeRecordModel` Pydantic model (13 fields).
+- Added `trades: list[TradeRecordModel] = []` to `BacktestState` (backward-compatible default).
+
+**`frontend/src/types.ts`**
+- Added `TradeRecord` interface (13 fields).
+- Added `trades?: TradeRecord[]` to `BacktestState`.
+
+**`frontend/src/components/BacktestPanel.tsx`** (major extension)
+- Converted from memo'd pure component to stateful component with `seedCapital` (default ₹25,000) and `windowYears` (default All) state.
+- `GrowthProjectionCard` (new): starting capital input, window toggle (1Y/2Y/3Y/5Y/10Y/All), CAGR per window, forward projection table (EOY 2026 / +5Y / +10Y × A/B/Nifty), window CAGR comparison bar chart; insufficient-data windows greyed out.
+- `TradeJournal` (new): All/Winners/Losers filter tabs with win-rate summary; sortable table (Stock, Bought, Buy Price, Sold, Sell Price, Days, P&L%, P&L₹, Wt%, Reasons); click-to-expand row showing entry reason (green card) + exit reason (red card).
+- `NavChart` now receives `activeNav` (window-filtered, re-normalised to 1.0) instead of raw `data.nav`.
+
+### What works right now
+- StatStrip shows only on trading-relevant tabs; no stat bar on Universe or Logs pages.
+- Strategy B has a capital simulator matching Strategy D's hypothetical allocation UX.
+- Running a backtest now populates a Trade Journal with per-holding entry/exit metadata.
+- Growth Projection card projects historical CAGR forward to EOY 2026, +5Y, +10Y and shows how CAGR shifts across 1Y–All lookback windows.
+- All committed as `9d6d3a5` (803 insertions, 67 deletions across 6 files).
+
+### What's next
+- Connect real backend data: `run_backtest()` must be triggered from UI or scheduled, and SSE payload propagated to replace mock NAV.
+- Strategy C / D panels still use fully mocked data; real pipeline runs needed to populate them.
+
+### Blockers
+None. Frontend TypeScript: 0 errors. Pre-commit hooks passed after ruff auto-formatting.
+
+---
+
 ## 2026-06-21 — Data Foundation: Universe Loader, Fundamentals & OHLCV Backfill
 
 ### What changed
