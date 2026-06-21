@@ -270,6 +270,12 @@ _404_SIGNALS = ("404", "Not Found", "Quote not found")
 # Add entries here whenever a stock is renamed, delisted, or uses a different
 # Yahoo Finance identifier than the standard "<NSE_SYMBOL>.NS" form.
 _YF_SYMBOL_OVERRIDES: dict[str, str | None] = {
+    # Corporate restructuring / demergers
+    "TATAMOTORS": "TMCV.NS",  # Demerged; Yahoo Finance tracks CV division as TMCV.NS
+    # No Yahoo Finance coverage
+    "LTIM": None,  # LTIMindtree (LTI+Mindtree merger Jan 2023) — not indexed by YF
+    "ZOMATO": None,  # Yahoo Finance API returns no data for ZOMATO.NS
+    # Delisted / suspended
     "VIDEOCONIND": None,  # Videocon Industries — under IBC, suspended/delisted
     "RPOWER": None,  # Reliance Power — long-term trading suspension periods
 }
