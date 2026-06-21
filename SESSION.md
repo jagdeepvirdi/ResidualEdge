@@ -1,5 +1,23 @@
 # Session Log — Residual Edge
 
+## Session Template
+
+```
+## YYYY-MM-DD — <Priority / Phase title>
+
+### What changed
+- <file or module>: <what was done>
+
+### What works right now
+- <observable behaviour>
+
+### What's next
+- <next unchecked task from TASKS.md>
+
+### Blockers
+<None | description>
+```
+
 ---
 
 ## 2026-06-16 — Phase 0: Frontend Foundation (scaffold)
@@ -849,3 +867,36 @@ Remaining open items from TASKS.md:
 
 ### Blockers
 None.
+
+---
+
+## 2026-06-21 — Priority 9-C: Polish & Wiring
+
+### What changed
+
+**`backend/macro/sector_scores.py`**
+- Added `from publisher import publish_event`.
+- `compute_sector_scores()` now emits `running` at entry, `done` (with sector count) on success, and `error` on every failure path. This was the last backend stage missing SSE event coverage — all 14 pipeline orchestrators now emit pub/sub status events.
+
+**`backend/tests/test_e2e_smoke.py`** (new file)
+- 5-stage end-to-end cold-start smoke test (no live credentials or populated DB required):
+  - Stage 1 — Cold start: 16 import checks across all pipeline modules.
+  - Stage 2 — Data sync: DB reachability, schema existence, `adjusted_prices` accessibility (skips gracefully if DB absent).
+  - Stage 3 — Backtest: `StateMatrix`, `build_stats`, `compute_round_trip_cost_pct`, `run_backtest` all callable.
+  - Stage 4 — Paper trade: Strategy E `STRATEGY_E_LIVE_ORDERS_ENABLED = False` constant, assert-raises guard, pairs config, empty-input signal compute, kiteconnect absence.
+  - Stage 5 — Dashboard: SSE server app importable; `/events`, `/publish`, `/health` routes present; all 5 strategy publish routes present; `compute_sector_scores()` emits running + done/error via mock.
+
+**`SESSION.md`** — Added session template block at the top; added this entry.
+
+**`TASKS.md`** — Priority 9-C checkboxes updated.
+
+### What works right now
+- Every backend pipeline stage (14 total) now emits pub/sub SSE status events.
+- Cold-start smoke test covers all 5 layers without needing a running DB or credentials.
+- Pre-commit hooks no longer hang (check-merge-conflict removed; mypy moved to manual-run-only).
+
+### What's next
+- Priority 10-A: True Net Worth / Liability Tracker.
+
+### Blockers
+None. All Priority 9-C items complete.

@@ -9,11 +9,11 @@ Scores each NSE sector on a scale of 0 to 10:
 
 Outputs results to data/signals/sector_regime.json.
 """
+
 from __future__ import annotations
 
 import json
 import logging
-import os
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import TypedDict
@@ -22,10 +22,10 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import select
 
-import config
 from db.connection import get_engine
 from db.models import macro_data
 from ingestion.macro_fetcher import SECTOR_TO_MACRO
+from publisher import publish_event
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +58,9 @@ def _compute_momentum_pts(ticker: str) -> tuple[int, float]:
             ).fetchall()
 
         if len(rows) < 100:
-            log.warning("Insufficient data for macro ticker %s (%d rows)", ticker, len(rows))
+            log.warning(
+                "Insufficient data for macro ticker %s (%d rows)", ticker, len(rows)
+            )
             return 0, 0.0
 
         # Convert to pandas series in chronological order
@@ -103,8 +105,13 @@ def compute_sector_scores() -> dict[str, dict]:
     Computes sector scores based on macro policy config and trailing index momentum.
     Saves results to data/signals/sector_regime.json.
     """
+    publish_event("Macro Sector Scores", "running")
+
     if not _POLICY_PATH.exists():
         log.error("Macro policy config file not found at %s", _POLICY_PATH)
+        publish_event(
+            "Macro Sector Scores", "error", message="macro_policy.json not found"
+        )
         return {}
 
     try:
@@ -112,6 +119,7 @@ def compute_sector_scores() -> dict[str, dict]:
             policy = json.load(f)
     except Exception as exc:
         log.error("Failed to read macro policy config: %s", exc)
+        publish_event("Macro Sector Scores", "error", message=str(exc))
         return {}
 
     rbi_stance = policy.get("rbi_stance", "neutral").lower()
@@ -133,7 +141,10 @@ def compute_sector_scores() -> dict[str, dict]:
         last_updated = datetime.strptime(last_updated_str, "%Y-%m-%d").date()
         if date.today() - last_updated > timedelta(days=90):
             is_stale = True
-            log.warning("Macro policy config is stale (> 90 days since last update: %s)", last_updated_str)
+            log.warning(
+                "Macro policy config is stale (> 90 days since last update: %s)",
+                last_updated_str,
+            )
     except Exception as exc:
         log.warning("Failed to parse last_updated date '%s': %s", last_updated_str, exc)
         is_stale = True
@@ -183,7 +194,16 @@ def compute_sector_scores() -> dict[str, dict]:
         log.info("Saved sector scores to %s", _REGIME_PATH)
     except Exception as exc:
         log.error("Failed to save sector regime json: %s", exc)
+        publish_event("Macro Sector Scores", "error", message=str(exc))
+        return output_data
 
+    stale_note = " [STALE]" if is_stale else ""
+    publish_event(
+        "Macro Sector Scores",
+        "done",
+        rows_processed=len(sectors_scores),
+        message=f"{len(sectors_scores)} sectors scored{stale_note}",
+    )
     return output_data
 
 

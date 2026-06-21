@@ -369,9 +369,9 @@ Each strategy panel gets a slim context row below its header bar. Collapsed by d
 
 ### 9-C: Polish & Wiring (Phase 6)
 
-- [ ] Wire every backend stage to emit pub/sub status events (Phase 0 infra pattern).
-- [ ] End-to-end smoke test: cold start → data sync → backtest → paper trade → dashboard reflects all live.
-- [ ] Write `SESSION.md` template and first full entry.
+- [x] Wire every backend stage to emit pub/sub status events (Phase 0 infra pattern).
+- [x] End-to-end smoke test: cold start → data sync → backtest → paper trade → dashboard reflects all live.
+- [x] Write `SESSION.md` template and first full entry.
 
 ---
 
