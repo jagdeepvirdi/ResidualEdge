@@ -25,10 +25,10 @@ backend/data/.kite_access_token
 *.db
 *.sqlite3
 
-# Runtime data directories
-data/cache/
-data/logs/
-data/strategy_c/
+# Runtime data directories (any depth)
+**/data/cache/
+**/data/logs/
+**/data/strategy_c/
 
 # Frontend
 frontend/node_modules/

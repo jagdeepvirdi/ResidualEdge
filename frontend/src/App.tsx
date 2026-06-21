@@ -123,7 +123,7 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const { status: wsStatus, lastEvent, lastStrategyAState, lastStrategyBState, lastBacktestState, lastGatekeeperState, lastStrategyEState, lastCoIntHealthState } = useSSE()
+  const { status: wsStatus, lastEvent, lastStrategyAState, lastStrategyBState, lastBacktestState, lastGatekeeperState, lastStrategyEState, lastCoIntHealthState, lastTickerStatus } = useSSE()
 
   const [strategyEState, setStrategyEState] = useState<StrategyEState | null>(null)
   const [cointHealthState, setCointHealthState] = useState<CoIntHealthState | null>(null)
@@ -352,6 +352,7 @@ export default function App() {
     <div style={{ minHeight: '100vh', background: C.bgRoot, color: C.textMid, fontFamily: FONT.sans, fontFeatureSettings: "'cv11'", paddingBottom: 0 }}>
       <TopNav
         wsStatus={wsStatus}
+        tickerStatus={lastTickerStatus}
         systemStatus={miscState.systemStatus}
         activeTab={activeTab}
         onTabChange={handleTabChange}

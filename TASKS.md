@@ -360,12 +360,12 @@ Each strategy panel gets a slim context row below its header bar. Collapsed by d
 
 ### 9-B: Containerization & Testing (Phase 5)
 
-- [ ] **Docker:** multi-stage Dockerfile, Debian-slim, Python 3.11, pre-compiled `numpy`/`scipy`/`scikit-learn`.
-- [ ] **Isolated routing unit tests:**
-  - [ ] Assert Strategy A never emits a network payload to a live broker endpoint.
-  - [ ] Assert Strategy B only transacts valid CNC delivery orders.
+- [x] **Docker:** multi-stage Dockerfile, Debian-slim, Python 3.11, pre-compiled `numpy`/`scipy`/`scikit-learn`.
+- [x] **Isolated routing unit tests:**
+  - [x] Assert Strategy A never emits a network payload to a live broker endpoint.
+  - [x] Assert Strategy B only transacts valid CNC delivery orders.
   - [x] Assert Strategy E never emits a network payload to any broker endpoint.
-- [ ] **Resilient stream validation:** auto-reconnect on `KiteTicker` WebSocket without corrupting portfolio state. Dashboard connection-status indicator reflects reconnects.
+- [x] **Resilient stream validation:** auto-reconnect on `KiteTicker` WebSocket without corrupting portfolio state. Dashboard connection-status indicator reflects reconnects.
 
 ### 9-C: Polish & Wiring (Phase 6)
 

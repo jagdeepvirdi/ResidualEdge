@@ -1,5 +1,6 @@
 import { C, FONT, RADIUS } from '../theme'
 import type { WsStatus } from '../hooks/useSSE'
+import type { TickerStatusEvent } from '../types'
 
 type SystemStatus = 'Live' | 'Paper' | 'Halted'
 
@@ -14,18 +15,33 @@ export type NavTab = typeof NAV_TABS[number]
 
 interface TopNavProps {
   wsStatus: WsStatus
+  tickerStatus?: TickerStatusEvent | null
   systemStatus: SystemStatus
   activeTab: NavTab
   onTabChange: (tab: NavTab) => void
   onToggleStatus: () => void
 }
 
-export function TopNav({ wsStatus, systemStatus, activeTab, onTabChange, onToggleStatus }: TopNavProps) {
+const TICKER_COLOR: Record<string, string> = {
+  connected:    '#34d27b',
+  reconnecting: '#f0b429',
+  disconnected: '#ff6b6b',
+  error:        '#ff6b6b',
+}
+
+export function TopNav({ wsStatus, tickerStatus, systemStatus, activeTab, onTabChange, onToggleStatus }: TopNavProps) {
   const sm = STATUS_CFG[systemStatus]
 
-  const wsConnected = wsStatus === 'connected'
-  const wsColor = wsConnected ? '#34d27b' : '#5d7393'
-  const wsLabel = wsConnected ? 'connected' : wsStatus
+  // When a real ticker_status event has arrived from the backend, show KiteTicker
+  // connection state.  Before that (dev mode / pre-market) fall back to the SSE
+  // transport status so the badge is never blank.
+  const kiteLabel  = tickerStatus ? 'Kite WS' : 'SSE'
+  const kiteStatus = tickerStatus ? tickerStatus.status : wsStatus
+  const kiteColor  = tickerStatus
+    ? (TICKER_COLOR[tickerStatus.status] ?? '#5d7393')
+    : (wsStatus === 'connected' ? '#34d27b' : '#5d7393')
+  const kitePulse  = kiteStatus === 'connected'
+  const kiteTitle  = tickerStatus?.message ?? ''
 
   return (
     <header style={{
@@ -84,21 +100,25 @@ export function TopNav({ wsStatus, systemStatus, activeTab, onTabChange, onToggl
 
         {/* Right: WS badge + status toggle */}
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
-          {/* Kite WS badge */}
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 7,
-            fontFamily: FONT.mono, fontSize: 11, color: C.textDim,
-            padding: '6px 11px', borderRadius: RADIUS.sm,
-            background: C.bgInset, border: `1px solid rgba(255,255,255,0.06)`,
-          }}>
+          {/* Kite WS / SSE badge */}
+          <div
+            title={kiteTitle}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 7,
+              fontFamily: FONT.mono, fontSize: 11, color: C.textDim,
+              padding: '6px 11px', borderRadius: RADIUS.sm,
+              background: C.bgInset, border: `1px solid rgba(255,255,255,0.06)`,
+              cursor: kiteTitle ? 'help' : 'default',
+            }}
+          >
             <span style={{
               width: 7, height: 7, borderRadius: '50%',
-              background: wsColor, boxShadow: `0 0 7px ${wsColor}`,
+              background: kiteColor, boxShadow: `0 0 7px ${kiteColor}`,
               display: 'inline-block',
-              animation: wsConnected ? 'blink 1.4s infinite' : 'none',
+              animation: kitePulse ? 'blink 1.4s infinite' : 'none',
             }} />
-            <span>Kite WS</span>
-            <span style={{ color: wsColor, fontWeight: 500 }}>{wsLabel}</span>
+            <span>{kiteLabel}</span>
+            <span style={{ color: kiteColor, fontWeight: 500 }}>{kiteStatus}</span>
           </div>
 
           {/* System status toggle */}

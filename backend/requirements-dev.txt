@@ -4,5 +4,5 @@
 mypy==1.11.2            # Static type-checking (strict mode via mypy.ini)
 ruff==0.6.9             # Fast linter + formatter (replaces flake8/isort/pyupgrade)
 pre-commit==3.8.0       # Git hook manager
-pandas-stubs==2.2.3.0   # Type stubs for pandas (enables mypy to check DataFrame usage)
-types-requests==2.32.0  # Type stubs for requests library
+pandas-stubs>=2.2.3        # Type stubs for pandas (enables mypy to check DataFrame usage)
+types-requests>=2.32.0     # Type stubs for requests library

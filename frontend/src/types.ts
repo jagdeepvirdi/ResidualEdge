@@ -9,6 +9,15 @@ export interface PipelineEvent {
   message: string
 }
 
+// ---- KiteTicker WebSocket connection status ----
+export type TickerConnectionStatus = 'connected' | 'reconnecting' | 'disconnected' | 'error'
+
+export interface TickerStatusEvent {
+  status: TickerConnectionStatus
+  message: string
+  timestamp: string
+}
+
 // ---- Log entry ----
 export type LogLevel = 'INFO' | 'WARN' | 'ERROR'
 

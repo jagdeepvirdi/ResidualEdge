@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
-import type { 
-  BacktestState, GatekeeperState, PipelineEvent, StrategyAState, 
-  StrategyBState, StrategyEState, CoIntHealthState, ConvictionState 
+import type {
+  BacktestState, GatekeeperState, PipelineEvent, StrategyAState,
+  StrategyBState, StrategyEState, CoIntHealthState, ConvictionState,
+  TickerStatusEvent
 } from '../types'
 
 export type WsStatus = 'connected' | 'connecting' | 'disconnected'
@@ -16,6 +17,7 @@ export interface UseSSEReturn {
   lastStrategyEState: StrategyEState | null
   lastCoIntHealthState: CoIntHealthState | null
   lastConvictionState: ConvictionState | null
+  lastTickerStatus: TickerStatusEvent | null
 }
 
 const SSE_URL = 'http://localhost:8765/events'
@@ -31,6 +33,7 @@ export function useSSE(_url?: string): UseSSEReturn {
   const [lastStrategyEState, setLastStrategyEState] = useState<StrategyEState | null>(null)
   const [lastCoIntHealthState, setLastCoIntHealthState] = useState<CoIntHealthState | null>(null)
   const [lastConvictionState, setLastConvictionState] = useState<ConvictionState | null>(null)
+  const [lastTickerStatus, setLastTickerStatus] = useState<TickerStatusEvent | null>(null)
   const esRef = useRef<EventSource | null>(null)
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -132,6 +135,16 @@ export function useSSE(_url?: string): UseSSEReturn {
           // ignore malformed frames
         }
       })
+
+      // Named event "ticker_status" → KiteTicker WebSocket connection state
+      es.addEventListener('ticker_status', (e: MessageEvent) => {
+        if (!active) return
+        try {
+          setLastTickerStatus(JSON.parse(e.data) as TickerStatusEvent)
+        } catch {
+          // ignore malformed frames
+        }
+      })
     }
 
     connect()
@@ -143,8 +156,8 @@ export function useSSE(_url?: string): UseSSEReturn {
     }
   }, [])
 
-  return { 
+  return {
     status, lastEvent, lastStrategyAState, lastStrategyBState, lastBacktestState, lastGatekeeperState,
-    lastStrategyEState, lastCoIntHealthState, lastConvictionState
+    lastStrategyEState, lastCoIntHealthState, lastConvictionState, lastTickerStatus
   }
 }

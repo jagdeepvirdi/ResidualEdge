@@ -25,6 +25,8 @@ GET  /health              — subscriber count + server timestamp
 GET  /demo                — fire a fake 12-step pipeline run for testing
 """
 
+from __future__ import annotations
+
 import asyncio
 import json
 import logging
@@ -42,7 +44,9 @@ from routes.portfolio import router as portfolio_router
 
 load_dotenv()
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(levelname)-8s  %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s  %(levelname)-8s  %(message)s"
+)
 log = logging.getLogger(__name__)
 
 FRONTEND_ORIGIN = "http://localhost:5178"
@@ -52,7 +56,9 @@ HEARTBEAT_INTERVAL = 15  # seconds between keep-alive comments
 _INTERNAL_TOKEN: str = os.getenv("SSE_INTERNAL_TOKEN", "")
 
 
-async def _require_internal_token(x_internal_token: str | None = Header(default=None)) -> None:
+async def _require_internal_token(
+    x_internal_token: str | None = Header(default=None),
+) -> None:
     """Dependency: validate X-Internal-Token header on POST publish endpoints."""
     if _INTERNAL_TOKEN and x_internal_token != _INTERNAL_TOKEN:
         raise HTTPException(status_code=403, detail="Forbidden")
@@ -77,21 +83,21 @@ async def broadcast(payload: dict, event_type: str | None = None) -> None:
     for q in list(_queues):
         if q.full():
             try:
-                q.get_nowait()   # drop oldest to prevent slow-client memory leak
+                q.get_nowait()  # drop oldest to prevent slow-client memory leak
             except asyncio.QueueEmpty:
                 pass
         await q.put(entry)
-    log.info("broadcast[%s] → %d subscriber(s)",
-             event_type or "message", len(_queues))
+    log.info("broadcast[%s] → %d subscriber(s)", event_type or "message", len(_queues))
 
 
 # ---------------------------------------------------------------------------
 # Data models
 # ---------------------------------------------------------------------------
 
+
 class PipelineEvent(BaseModel):
     stage: str
-    status: str                 # idle | running | done | error
+    status: str  # idle | running | done | error
     timestamp: str
     rows_processed: int = 0
     message: str = ""
@@ -132,9 +138,9 @@ class HoldingModel(BaseModel):
 
 class DividendRowModel(BaseModel):
     tkr: str
-    ex: str                 # formatted "12 Jun"
-    amt: float              # estimated portfolio payout ₹
-    status: str             # announced | up | paid
+    ex: str  # formatted "12 Jun"
+    amt: float  # estimated portfolio payout ₹
+    status: str  # announced | up | paid
 
 
 class StrategyBState(BaseModel):
@@ -183,10 +189,9 @@ class OvbFlagRow(BaseModel):
     beta_short: float
     beta_long: float
     regime: str
-    window_end: str     # ISO date string "YYYY-MM-DD"
+    window_end: str  # ISO date string "YYYY-MM-DD"
     sector: str | None = None
     is_negative_sector: bool = False
-
 
 
 class GatekeeperRowModel(BaseModel):
@@ -205,47 +210,47 @@ class GatekeeperState(BaseModel):
 
 
 class PairSignalModel(BaseModel):
-    pair_id:     str
-    symbol_a:    str
-    symbol_b:    str
-    z_score:     float
-    signal:      str     # LONG_A_SHORT_B | SHORT_A_LONG_B | EXIT | STOP | HOLD
-    spread:      float
+    pair_id: str
+    symbol_a: str
+    symbol_b: str
+    z_score: float
+    signal: str  # LONG_A_SHORT_B | SHORT_A_LONG_B | EXIT | STOP | HOLD
+    spread: float
     spread_mean: float
-    spread_std:  float
+    spread_std: float
 
 
 class PaperPositionModel(BaseModel):
-    id:             int
-    pair_id:        str
-    side:           str
-    entry_date:     str
-    entry_z:        float
-    current_z:      float
+    id: int
+    pair_id: str
+    side: str
+    entry_date: str
+    entry_z: float
+    current_z: float
     unrealised_pnl: float
-    status:         str = "open"
+    status: str = "open"
 
 
 class StrategyEState(BaseModel):
-    signals:   list[PairSignalModel]
+    signals: list[PairSignalModel]
     positions: list[PaperPositionModel]
-    n_pairs:   int
-    n_active:  int
+    n_pairs: int
+    n_active: int
     n_entered: int
-    n_closed:  int
+    n_closed: int
 
 
 class CoIntHealthResult(BaseModel):
-    pair_id:    str
-    symbol_a:   str
-    symbol_b:   str
-    p_value:    float
+    pair_id: str
+    symbol_a: str
+    symbol_b: str
+    p_value: float
     is_healthy: bool
     checked_at: str
 
 
 class CoIntHealthState(BaseModel):
-    results:       list[CoIntHealthResult]
+    results: list[CoIntHealthResult]
     any_unhealthy: bool
 
 
@@ -262,8 +267,13 @@ class ConvictionState(BaseModel):
     total_scored: int
 
 
-class CapitalTopupRequest(BaseModel):
+class TickerStatusState(BaseModel):
+    status: str  # connected | reconnecting | disconnected | error
+    message: str = ""
+    timestamp: str = ""
 
+
+class CapitalTopupRequest(BaseModel):
     amount: float
     notes: str = ""
 
@@ -271,6 +281,7 @@ class CapitalTopupRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # SSE generator
 # ---------------------------------------------------------------------------
+
 
 async def _event_generator(request: Request) -> AsyncGenerator[dict, None]:
     q: asyncio.Queue = asyncio.Queue(maxsize=500)
@@ -295,43 +306,63 @@ async def _event_generator(request: Request) -> AsyncGenerator[dict, None]:
 # App
 # ---------------------------------------------------------------------------
 
+
 def _initialize_strategy_b_state_from_disk():
     global _latest_strategy_b_state
     import json
     from pathlib import Path
+
     path = Path("data/portfolios/holdings_b.json")
     if path.exists():
         try:
             with open(path, "r", encoding="utf-8") as f:
                 holdings = json.load(f)
             from execution.capital_ledger import get_summary
+
             summary = get_summary()
             seed_capital = summary.get("seed_capital", 25000.0)
             topups_total = summary.get("topups_total", 0.0)
             total_invested = summary.get("total_invested", seed_capital + topups_total)
-            
+
             total_current_val = sum(h.get("current_value_rs", 0) for h in holdings)
             unrealised_pnl = sum(h.get("pnl", 0) for h in holdings)
             realised_pnl = summary.get("realised_pnl", 0.0)
             dividend_income = summary.get("dividend_income", 0.0)
-            
-            idle_cash = max(0.0, total_invested - sum(h.get("invested_rs", 0) for h in holdings))
+
+            idle_cash = max(
+                0.0, total_invested - sum(h.get("invested_rs", 0) for h in holdings)
+            )
             total_value = total_current_val + idle_cash
-            total_return_pct = ((total_value / total_invested) - 1.0) * 100.0 if total_invested > 0 else 0.0
-            
+            total_return_pct = (
+                ((total_value / total_invested) - 1.0) * 100.0
+                if total_invested > 0
+                else 0.0
+            )
+
             from strategy_b.engine import _load_dividends_for_symbols
+
             holding_symbols = {h.get("tkr") for h in holdings}
             div_events = _load_dividends_for_symbols(holding_symbols)
-            
+
             model_dividends = []
             for d in div_events:
-                model_dividends.append({
-                    "tkr": d.symbol,
-                    "ex": d.ex_label,
-                    "amt": d.amount_per_share * next((h.get("qty", 0) for h in holdings if h.get("tkr") == d.symbol), 0),
-                    "status": d.status
-                })
-                
+                model_dividends.append(
+                    {
+                        "tkr": d.symbol,
+                        "ex": d.ex_label,
+                        "amt": d.amount_per_share
+                        * next(
+                            (
+                                h.get("qty", 0)
+                                for h in holdings
+                                if h.get("tkr") == d.symbol
+                            ),
+                            0,
+                        ),
+                        "status": d.status,
+                    }
+                )
+
             state_data = {
                 "holdings": holdings,
                 "dividends": model_dividends,
@@ -343,12 +374,13 @@ def _initialize_strategy_b_state_from_disk():
                 "unrealised_pnl": unrealised_pnl,
                 "realised_pnl": realised_pnl,
                 "dividend_income": dividend_income,
-                "total_return_pct": total_return_pct
+                "total_return_pct": total_return_pct,
             }
             _latest_strategy_b_state = StrategyBState(**state_data)
             log.info("Initialized Strategy B state from holdings_b.json on startup")
         except Exception as e:
             log.warning("Failed to initialize Strategy B state from disk: %s", e)
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -361,7 +393,7 @@ async def lifespan(_app: FastAPI):
             "Run with --workers 1 only.",
             workers,
         )
-    
+
     # Initialize cached holdings B from disk
     _initialize_strategy_b_state_from_disk()
 
@@ -369,6 +401,7 @@ async def lifespan(_app: FastAPI):
     try:
         from sqlalchemy import text
         from db.connection import get_engine
+
         _engine = get_engine()
         with _engine.connect() as _conn:
             _conn.execute(text("SELECT 1"))
@@ -382,6 +415,7 @@ async def lifespan(_app: FastAPI):
     # Start background scheduler
     try:
         import scheduler
+
         scheduler.start_scheduler()
         log.info("Lifespan: Background scheduler started.")
     except Exception as exc:
@@ -393,6 +427,7 @@ async def lifespan(_app: FastAPI):
     # Stop background scheduler
     try:
         import scheduler
+
         scheduler.stop_scheduler()
         log.info("Lifespan: Background scheduler stopped.")
     except Exception as exc:
@@ -442,11 +477,7 @@ async def publish_strategy_b(state: StrategyBState):
 async def get_strategy_b_holdings_api():
     global _latest_strategy_b_state
     if _latest_strategy_b_state is None:
-        return {
-            "holdings": [],
-            "dividends": [],
-            "capital": 0.0
-        }
+        return {"holdings": [], "dividends": [], "capital": 0.0}
     return _latest_strategy_b_state
 
 
@@ -455,6 +486,7 @@ async def get_scheduler_status():
     """Return scheduler status, job times, and last 10 log lines."""
     try:
         import scheduler
+
         return scheduler.get_status()
     except Exception as exc:
         log.error("GET /api/scheduler/status failed: %s", exc)
@@ -493,12 +525,20 @@ async def publish_conviction(state: ConvictionState):
     return {"ok": True, "subscribers": len(_queues)}
 
 
+@app.post("/publish/ticker_status", dependencies=[Depends(_require_internal_token)])
+async def publish_ticker_status(state: TickerStatusState):
+    """KiteTicker WebSocket connection state — connected/reconnecting/disconnected/error."""
+    await broadcast(state.model_dump(), event_type="ticker_status")
+    return {"ok": True, "subscribers": len(_queues)}
+
+
 @app.get("/conviction/latest", response_model=ConvictionState)
 async def conviction_latest():
     """Return the most recent conviction candidates. Returns empty list if unavailable."""
     try:
         import json
         from pathlib import Path
+
         path = Path("data/signals/conviction_latest.json")
         if not path.exists():
             return {"conviction": [], "total_scored": 0}
@@ -508,12 +548,11 @@ async def conviction_latest():
         top_10 = [r for r in data if r.get("tier") == "HIGH"][:10]
         if len(top_10) < 10:
             mediums = [r for r in data if r.get("tier") == "MEDIUM"]
-            top_10.extend(mediums[:10 - len(top_10)])
+            top_10.extend(mediums[: 10 - len(top_10)])
         return {"conviction": top_10, "total_scored": len(data)}
     except Exception as exc:
         log.warning("conviction_latest failed: %s", exc)
         return {"conviction": [], "total_scored": 0}
-
 
 
 @app.get("/strategy_e/positions", response_model=list[PaperPositionModel])
@@ -521,6 +560,7 @@ async def strategy_e_positions():
     """Return current open Strategy E paper positions. Returns [] if DB unavailable."""
     try:
         from strategy_e.paper_tracker import get_open_positions
+
         return [PaperPositionModel(**p) for p in get_open_positions()]
     except Exception as exc:
         log.warning("strategy_e_positions: %s — returning []", exc)
@@ -535,16 +575,16 @@ async def get_strategy_e_latest():
         from pathlib import Path
         from strategy_e.paper_tracker import get_open_positions
         from strategy_e.cointegration import load_pairs_from_config
-        
+
         signals = []
         sig_path = Path("data/signals/strategy_e_latest.json")
         if sig_path.exists():
             with open(sig_path, "r", encoding="utf-8") as f:
                 signals = json.load(f)
-                
+
         positions = get_open_positions()
         pairs = load_pairs_from_config()
-        
+
         return {
             "signals": signals,
             "positions": positions,
@@ -571,14 +611,14 @@ async def get_coint_health_latest():
     try:
         import json
         from pathlib import Path
-        
+
         path = Path("data/signals/coint_health_latest.json")
         if not path.exists():
             return {"results": [], "any_unhealthy": False}
-            
+
         with open(path, "r", encoding="utf-8") as f:
             results = json.load(f)
-            
+
         mapped_results = []
         any_unhealthy = False
         for r in results:
@@ -588,30 +628,29 @@ async def get_coint_health_latest():
                 parts = pair_id.split("_")
             symbol_a = parts[0] if len(parts) > 0 else ""
             symbol_b = parts[1] if len(parts) > 1 else ""
-            
+
             p_val = r.get("p_value", 0.0)
             is_h = r.get("is_healthy", True)
             if p_val > 0.10:
                 is_h = False
             if not is_h:
                 any_unhealthy = True
-                
-            mapped_results.append({
-                "pair_id": pair_id,
-                "symbol_a": symbol_a,
-                "symbol_b": symbol_b,
-                "p_value": p_val,
-                "is_healthy": is_h,
-                "checked_at": r.get("checked_at", "")
-            })
-            
+
+            mapped_results.append(
+                {
+                    "pair_id": pair_id,
+                    "symbol_a": symbol_a,
+                    "symbol_b": symbol_b,
+                    "p_value": p_val,
+                    "is_healthy": is_h,
+                    "checked_at": r.get("checked_at", ""),
+                }
+            )
+
         return {"results": mapped_results, "any_unhealthy": any_unhealthy}
     except Exception as exc:
         log.warning("coint_health_latest failed: %s", exc)
         return {"results": [], "any_unhealthy": False}
-
-
-
 
 
 @app.post("/capital/topup", dependencies=[Depends(_require_internal_token)])
@@ -621,6 +660,7 @@ async def capital_topup(req: CapitalTopupRequest):
         raise HTTPException(status_code=422, detail="amount must be positive")
     try:
         from execution.capital_ledger import record_event
+
         row_id = record_event("topup", req.amount, req.notes)
         log.info("Capital top-up recorded: ₹%.2f  (id=%d)", req.amount, row_id)
         return {"ok": True, "id": row_id, "amount": req.amount}
@@ -631,10 +671,10 @@ async def capital_topup(req: CapitalTopupRequest):
 
 @app.get("/macro/regime")
 async def macro_regime():
-    """Return the computed macro sector regime signals.
-    """
+    """Return the computed macro sector regime signals."""
     try:
         from macro.sector_scores import load_sector_regime
+
         regime = load_sector_regime()
         if regime is None:
             return {"last_updated": "", "is_stale": True, "sectors": {}}
@@ -693,11 +733,13 @@ async def ovb_latest():
             rows = conn.execute(stmt).fetchall()
 
         from macro.sector_scores import load_sector_regime
+
         regime_data = load_sector_regime()
         negative_sectors = set()
         if regime_data and "sectors" in regime_data:
             negative_sectors = {
-                sec for sec, info in regime_data["sectors"].items()
+                sec
+                for sec, info in regime_data["sectors"].items()
                 if info.get("label") == "NEGATIVE"
             }
 
@@ -710,14 +752,17 @@ async def ovb_latest():
                 regime=r.regime,
                 window_end=str(r.window_end),
                 sector=r.sector,
-                is_negative_sector=(r.sector in negative_sectors) if r.sector else False,
+                is_negative_sector=(r.sector in negative_sectors)
+                if r.sector
+                else False,
             )
             for r in rows
         ]
     except Exception as exc:
-        log.warning("ovb_latest: DB unavailable or query failed (%s) — returning []", exc)
+        log.warning(
+            "ovb_latest: DB unavailable or query failed (%s) — returning []", exc
+        )
         return []
-
 
 
 @app.get("/health")
@@ -738,6 +783,7 @@ async def get_all_briefs():
     """Return latest brief for all symbols in the universe."""
     try:
         from research.db import get_all_latest_briefs
+
         return get_all_latest_briefs()
     except Exception as exc:
         log.error("GET /research/briefs failed: %s", exc)
@@ -749,6 +795,7 @@ async def get_brief_details(symbol: str):
     """Return latest brief + history for the specified symbol."""
     try:
         from research.db import get_latest_brief, get_brief_history
+
         latest = get_latest_brief(symbol.upper())
         history = get_brief_history(symbol.upper(), n_days=30)
         return {"latest": latest, "history": history}
@@ -762,6 +809,7 @@ async def regenerate_brief(symbol: str):
     """Triggers research generation manually for the specified symbol."""
     try:
         from research.run_daily_brief import run_research_pipeline
+
         # Run synchronously in the background threadpool so we don't block event loop
         loop = asyncio.get_event_loop()
         result = await loop.run_in_executor(None, run_research_pipeline, symbol.upper())
@@ -780,7 +828,7 @@ async def rate_brief(symbol: str, brief_date: str, req: RatingRequest):
         from sqlalchemy import update
         from db.connection import get_engine
         from db.models import research_briefs
-        
+
         # Parse date
         dt = datetime.strptime(brief_date, "%Y-%m-%d").date()
         engine = get_engine()
@@ -805,11 +853,17 @@ async def get_research_calibration():
     """
     try:
         from research.db import get_directional_accuracy
+
         return get_directional_accuracy()
     except Exception as exc:
         log.error("GET /research/calibration failed: %s", exc)
-        return {"total": 0, "correct": 0, "accuracy_pct": None,
-                "min_threshold": 55.0, "sufficient_data": False}
+        return {
+            "total": 0,
+            "correct": 0,
+            "accuracy_pct": None,
+            "min_threshold": 55.0,
+            "sufficient_data": False,
+        }
 
 
 @app.get("/strategy_c/latest")
@@ -817,6 +871,7 @@ async def strategy_c_latest():
     """Return the latest parameter sweep results for Strategy C."""
     try:
         from pathlib import Path
+
         path = Path("data/signals/strategy_c_latest.json")
         if not path.exists():
             # Seed a default structure if not run yet
@@ -838,10 +893,10 @@ async def strategy_c_latest():
                     "robustness_label": "Unstable — do not trust",
                     "mc_lower_win_days": 0.0,
                     "mc_upper_win_days": 0.0,
-                    "null_rate": 0.0
+                    "null_rate": 0.0,
                 },
                 "trials_count": 0,
-                "robustness_results": []
+                "robustness_results": [],
             }
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
@@ -856,6 +911,7 @@ async def strategy_c_trials():
     try:
         from pathlib import Path
         import pandas as pd
+
         path = Path("data/strategy_c/jarvis_100perday_raw.csv")
         if not path.exists():
             return []
@@ -871,10 +927,18 @@ async def strategy_c_download_report():
     """Download the detailed 6-sheet Excel parameter search report."""
     from pathlib import Path
     from fastapi.responses import FileResponse
+
     path = Path("data/strategy_c/jarvis_optuna_report.xlsx")
     if not path.exists():
-        raise HTTPException(status_code=404, detail="Excel report not found. Run the backtest sweep first.")
-    return FileResponse(path, filename="jarvis_optuna_report.xlsx", media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        raise HTTPException(
+            status_code=404,
+            detail="Excel report not found. Run the backtest sweep first.",
+        )
+    return FileResponse(
+        path,
+        filename="jarvis_optuna_report.xlsx",
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
 
 
 @app.get("/strategy_c/download/raw")
@@ -882,10 +946,16 @@ async def strategy_c_download_raw():
     """Download the raw trials CSV file."""
     from pathlib import Path
     from fastapi.responses import FileResponse
+
     path = Path("data/strategy_c/jarvis_100perday_raw.csv")
     if not path.exists():
-        raise HTTPException(status_code=404, detail="Raw CSV file not found. Run the backtest sweep first.")
-    return FileResponse(path, filename="jarvis_100perday_raw.csv", media_type="text/csv")
+        raise HTTPException(
+            status_code=404,
+            detail="Raw CSV file not found. Run the backtest sweep first.",
+        )
+    return FileResponse(
+        path, filename="jarvis_100perday_raw.csv", media_type="text/csv"
+    )
 
 
 @app.post("/strategy_c/run")
@@ -893,6 +963,7 @@ async def strategy_c_run():
     """Triggers the full Strategy C (JARVIS) backtester pipeline runner in a background thread."""
     try:
         from strategy_c.pipeline import run_strategy_c_pipeline
+
         loop = asyncio.get_event_loop()
         # Dispatch to threadpool so we don't block SSE server
         asyncio.create_task(loop.run_in_executor(None, run_strategy_c_pipeline))
@@ -908,6 +979,7 @@ async def get_brahma_stocks():
     """Return the latest scored stock leaderboard for Brahma-AI."""
     try:
         from pathlib import Path
+
         path = Path("data/signals/brahma_latest.json")
         if not path.exists():
             return {"last_updated": "", "leaderboard": []}
@@ -926,7 +998,7 @@ async def get_brahma_stock_filings(symbol: str):
         from sqlalchemy import select
         from db.connection import get_engine
         from db.models import brahma_extractions
-        
+
         engine = get_engine()
         with engine.connect() as conn:
             stmt = (
@@ -935,7 +1007,7 @@ async def get_brahma_stock_filings(symbol: str):
                 .order_by(brahma_extractions.c.filing_date.desc())
             )
             rows = conn.execute(stmt).fetchall()
-            
+
         return [
             {
                 "id": r.id,
@@ -950,7 +1022,7 @@ async def get_brahma_stock_filings(symbol: str):
                 "infrastructure_score": float(r.infrastructure_score or 0.0),
                 "hype_risk": bool(r.hype_risk),
                 "text_evidence": r.text_evidence or "",
-                "extracted_at": r.extracted_at.isoformat() if r.extracted_at else None
+                "extracted_at": r.extracted_at.isoformat() if r.extracted_at else None,
             }
             for r in rows
         ]
@@ -964,10 +1036,14 @@ async def run_brahma():
     """Triggers the full Brahma-AI pipeline in a background thread."""
     try:
         from strategy_d.pipeline import run_brahma_pipeline
+
         loop = asyncio.get_event_loop()
         # Dispatch to threadpool so we don't block SSE server
         asyncio.create_task(loop.run_in_executor(None, run_brahma_pipeline))
-        return {"ok": True, "message": "Brahma-AI pipeline run dispatched to background task."}
+        return {
+            "ok": True,
+            "message": "Brahma-AI pipeline run dispatched to background task.",
+        }
     except Exception as exc:
         log.error("Failed to start Brahma-AI pipeline: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc))
@@ -978,18 +1054,18 @@ async def run_brahma():
 # ---------------------------------------------------------------------------
 
 _DEMO_STAGES = [
-    ("Data Ingestion",               "running", 0,        ""),
-    ("Data Ingestion",               "done",    2_418_902, ""),
-    ("Survivorship / CA Normalizer", "running", 0,        ""),
-    ("Survivorship / CA Normalizer", "done",    1_902_144, ""),
-    ("Log-Transform",                "running", 0,        ""),
-    ("Log-Transform",                "done",    1_902_144, ""),
-    ("OVB Scanner",                  "running", 0,        ""),
-    ("OVB Scanner",                  "done",    382_000,   "residual outliers=7"),
-    ("Backtest Engine",              "running", 0,        ""),
-    ("Backtest Engine",              "done",    4_200_000, "IR=0.82 maxDD=12.4%"),
-    ("Order Router",                 "running", 0,        ""),
-    ("Order Router",                 "done",    0,        "routing active"),
+    ("Data Ingestion", "running", 0, ""),
+    ("Data Ingestion", "done", 2_418_902, ""),
+    ("Survivorship / CA Normalizer", "running", 0, ""),
+    ("Survivorship / CA Normalizer", "done", 1_902_144, ""),
+    ("Log-Transform", "running", 0, ""),
+    ("Log-Transform", "done", 1_902_144, ""),
+    ("OVB Scanner", "running", 0, ""),
+    ("OVB Scanner", "done", 382_000, "residual outliers=7"),
+    ("Backtest Engine", "running", 0, ""),
+    ("Backtest Engine", "done", 4_200_000, "IR=0.82 maxDD=12.4%"),
+    ("Order Router", "running", 0, ""),
+    ("Order Router", "done", 0, "routing active"),
 ]
 
 
@@ -998,10 +1074,15 @@ async def _run_demo() -> None:
     for stage, status, rows, msg in _DEMO_STAGES:
         ts = datetime.now().strftime("%H:%M:%S")
         # Unnamed event → onmessage fires (pipeline monitor)
-        await broadcast(PipelineEvent(
-            stage=stage, status=status,
-            timestamp=ts, rows_processed=rows, message=msg,
-        ).model_dump())
+        await broadcast(
+            PipelineEvent(
+                stage=stage,
+                status=status,
+                timestamp=ts,
+                rows_processed=rows,
+                message=msg,
+            ).model_dump()
+        )
         await asyncio.sleep(2.0)
     log.info("Demo pipeline sequence complete")
 
