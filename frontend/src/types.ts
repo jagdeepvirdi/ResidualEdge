@@ -175,6 +175,9 @@ export interface GatekeeperRow {
 export interface GatekeeperState {
   rows: GatekeeperRow[]
   checked_at: string
+  var_95_1d?: number       // 1-day 95% portfolio VaR in ₹
+  auto_halt?: boolean      // true when intraday circuit breaker has fired
+  auto_halt_reason?: string
 }
 
 // ---- Top-level app state ----

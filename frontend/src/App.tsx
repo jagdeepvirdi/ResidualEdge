@@ -76,6 +76,9 @@ interface MiscState {
   openOrders: number
   runId: number
   volRows: VolRow[]
+  var95: number
+  autoHalt: boolean
+  autoHaltReason: string
 }
 
 // -------------------------------------------------------------------------
@@ -111,11 +114,14 @@ export default function App() {
   })
 
   const [miscState, setMiscState] = useState<MiscState>({
-    systemStatus: INITIAL_STATE.systemStatus,
-    killArmed:    INITIAL_STATE.killArmed,
-    openOrders:   INITIAL_STATE.openOrders,
-    runId:        INITIAL_STATE.runId,
-    volRows:      INITIAL_STATE.volRows,
+    systemStatus:   INITIAL_STATE.systemStatus,
+    killArmed:      INITIAL_STATE.killArmed,
+    openOrders:     INITIAL_STATE.openOrders,
+    runId:          INITIAL_STATE.runId,
+    volRows:        INITIAL_STATE.volRows,
+    var95:          0,
+    autoHalt:       false,
+    autoHaltReason: '',
   })
 
   const [activeTab, setActiveTab] = useState<NavTab>('Overview')
@@ -205,10 +211,11 @@ export default function App() {
     setStrategyState((prev) => ({ ...prev, backtest: lastBacktestState }))
   }, [lastBacktestState])
 
-  // Gatekeeper SSE → miscState.volRows (map GatekeeperRow → VolRow for RiskGatekeeper panel)
+  // Gatekeeper SSE → miscState (volRows + VaR + auto-halt circuit breaker state)
   useEffect(() => {
     if (!lastGatekeeperState) return
     setIsLiveData(true)
+    const autoHalt = lastGatekeeperState.auto_halt ?? false
     setMiscState((prev) => ({
       ...prev,
       volRows: lastGatekeeperState.rows.map((r) => ({
@@ -219,6 +226,12 @@ export default function App() {
         half_kelly: r.half_kelly,
         blocked:    r.is_blocked,
       })),
+      var95:          lastGatekeeperState.var_95_1d ?? prev.var95,
+      autoHalt,
+      autoHaltReason: lastGatekeeperState.auto_halt_reason ?? prev.autoHaltReason,
+      // Auto-arm kill switch when circuit breaker fires
+      killArmed:    autoHalt ? true : prev.killArmed,
+      systemStatus: autoHalt ? 'Halted' : prev.systemStatus,
     }))
   }, [lastGatekeeperState])
 
@@ -547,6 +560,9 @@ export default function App() {
               openOrders={miscState.openOrders}
               killArmed={miscState.killArmed}
               onToggleKill={toggleKill}
+              var95={miscState.var95}
+              autoHalt={miscState.autoHalt}
+              autoHaltReason={miscState.autoHaltReason}
             />
           </ErrorBoundary>
         )}

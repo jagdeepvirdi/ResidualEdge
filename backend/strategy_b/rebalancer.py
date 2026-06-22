@@ -15,10 +15,11 @@ Priority 4-C: Kelly Criterion Position Sizer
 
 SAFETY: this module allocates notional only — it never calls a broker endpoint.
 """
+
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import config
 from strategy_b.scorer import ScoredStock
@@ -29,15 +30,17 @@ log = logging.getLogger(__name__)
 @dataclass
 class HoldingAllocation:
     symbol: str
-    score: float          # normalised EN score 0 – 1
-    weight: float         # portfolio weight 0 – 1 (sums to 1.0 across top-N)
-    notional: float       # ₹ notional allocated
+    score: float  # normalised EN score 0 – 1
+    weight: float  # portfolio weight 0 – 1 (sums to 1.0 across top-N)
+    notional: float  # ₹ notional allocated
     current_price: float
     div_yield: float
-    kelly_fraction: float = 0.0   # Half-Kelly advisory sizing fraction (Priority 4-C)
+    kelly_fraction: float = 0.0  # Half-Kelly advisory sizing fraction (Priority 4-C)
 
 
-def _enforce_weight_caps(weights: list[float], caps: list[float], max_iters: int = 20) -> list[float]:
+def _enforce_weight_caps(
+    weights: list[float], caps: list[float], max_iters: int = 20
+) -> list[float]:
     """
     Iteratively redistribute weight from capped positions to uncapped ones
     until all weights are within [0, cap_i] and sum ≈ 1.
@@ -70,11 +73,13 @@ def _get_symbols_sectors(symbols: list[str]) -> dict[str, str]:
         from db.models import equities
         from db.connection import get_engine
         from sqlalchemy import select
+
         engine = get_engine()
         with engine.connect() as conn:
             rows = conn.execute(
-                select(equities.c.symbol, equities.c.sector)
-                .where(equities.c.symbol.in_(symbols))
+                select(equities.c.symbol, equities.c.sector).where(
+                    equities.c.symbol.in_(symbols)
+                )
             ).fetchall()
         return {r.symbol: r.sector for r in rows if r.sector}
     except Exception as exc:
@@ -85,34 +90,38 @@ def _get_symbols_sectors(symbols: list[str]) -> dict[str, str]:
 def compute_kelly_weights(
     scored: list[ScoredStock],
     backtest_stats: object | None = None,
-) -> tuple[dict[str, float], float]:
+) -> tuple[dict[str, float], dict[str, float]]:
     """
     Compute score-proportional weights (tilted by sector regimes, capped, summing to 1.0)
-    and derive the strategy-level Half-Kelly fraction.
+    and derive a per-stock Half-Kelly fraction from each stock's own return history.
 
     Args:
         scored:         Output of score_stocks().
-        backtest_stats: Optional BacktestStats dataclass.  When provided, IR is used
-                        to proxy win_rate: win_rate ≈ 0.5 + IR × 0.1 (clamped [0.45, 0.75]).
-                        Falls back to config.RISK_KELLY_WIN_RATE otherwise.
+        backtest_stats: Retained for API compatibility; no longer used for Kelly derivation
+                        (per-stock historical data supersedes portfolio-level IR proxy).
 
     Returns:
-        (weights_dict, half_kelly)
+        (weights_dict, kelly_dict)
         weights_dict: {symbol → weight} — capped score-proportional weights
-        half_kelly:   advisory Half-Kelly fraction for the portfolio (0.0–0.125)
+        kelly_dict:   {symbol → half_kelly} — per-stock Half-Kelly advisory sizing fraction
     """
-    from risk.gatekeeper import kelly_fraction as _kelly_fraction
+    from risk.gatekeeper import (
+        kelly_fraction as _kelly_fraction,
+        compute_per_stock_kelly_params,
+    )
 
     if not scored:
-        log.warning("compute_kelly_weights: empty scored list — returning equal weights + 0 Kelly")
-        return {}, 0.0
+        log.warning(
+            "compute_kelly_weights: empty scored list — returning equal weights + 0 Kelly"
+        )
+        return {}, {}
 
-    top_n     = config.STRATEGY_B_TOP_N
-    ranked    = sorted(scored, key=lambda x: x.score, reverse=True)
-    selected  = [s for s in ranked if s.current_price > 0][:top_n]
+    top_n = config.STRATEGY_B_TOP_N
+    ranked = sorted(scored, key=lambda x: x.score, reverse=True)
+    selected = [s for s in ranked if s.current_price > 0][:top_n]
 
     if not selected:
-        return {}, 0.0
+        return {}, {}
 
     total_score = sum(s.score for s in selected)
     if total_score <= 0:
@@ -122,10 +131,13 @@ def compute_kelly_weights(
 
     # Load sector regimes and apply cap tilts (±5%)
     from macro.sector_scores import load_sector_regime
+
     regime = load_sector_regime()
     sector_labels = {}
     if regime and "sectors" in regime:
-        sector_labels = {sec: info.get("label", "NEUTRAL") for sec, info in regime["sectors"].items()}
+        sector_labels = {
+            sec: info.get("label", "NEUTRAL") for sec, info in regime["sectors"].items()
+        }
 
     symbols = [s.symbol for s in selected]
     sectors_map = _get_symbols_sectors(symbols)
@@ -144,29 +156,30 @@ def compute_kelly_weights(
     weights = _enforce_weight_caps(raw_weights, caps)
     weights_dict = {s.symbol: w for s, w in zip(selected, weights)}
 
+    # Per-stock Half-Kelly derived from each stock's own historical return distribution
+    kelly_dict: dict[str, float] = {}
+    for s in selected:
+        wr, avg_w, avg_l = compute_per_stock_kelly_params(s.symbol)
+        kelly_dict[s.symbol] = _kelly_fraction(
+            win_rate=wr,
+            avg_win_pct=avg_w,
+            avg_loss_pct=avg_l,
+            half=True,
+        )
 
-    # Derive Half-Kelly
-    if backtest_stats is not None:
-        ir = float(getattr(backtest_stats, "information_ratio", 0.0))
-        win_rate = min(0.75, max(0.45, 0.5 + ir * 0.1))
-    else:
-        win_rate = config.RISK_KELLY_WIN_RATE
-
-    half_kelly = _kelly_fraction(
-        win_rate=win_rate,
-        avg_win_pct=config.RISK_KELLY_AVG_WIN,
-        avg_loss_pct=config.RISK_KELLY_AVG_LOSS,
-        half=True,
-    )
+    avg_kelly = sum(kelly_dict.values()) / len(kelly_dict) if kelly_dict else 0.0
     log.info(
-        "Kelly sizing: win_rate=%.3f → Half-Kelly=%.4f (from %s)",
-        win_rate, half_kelly,
-        "backtest_stats" if backtest_stats is not None else "config defaults",
+        "Kelly sizing: per-stock Half-Kelly avg=%.4f (range %.4f–%.4f)",
+        avg_kelly,
+        min(kelly_dict.values()) if kelly_dict else 0.0,
+        max(kelly_dict.values()) if kelly_dict else 0.0,
     )
-    return weights_dict, half_kelly
+    return weights_dict, kelly_dict
 
 
-def rebalance(scored: list[ScoredStock], backtest_stats: object | None = None) -> list[HoldingAllocation]:
+def rebalance(
+    scored: list[ScoredStock], backtest_stats: object | None = None
+) -> list[HoldingAllocation]:
     """
     Select top-N by EN score, compute Kelly-aware capped weights,
     return HoldingAllocation list (descending score order).
@@ -182,14 +195,16 @@ def rebalance(scored: list[ScoredStock], backtest_stats: object | None = None) -
         log.warning("Strategy B rebalancer: no valid holdings to allocate")
         return []
 
-    weights_dict, half_kelly = compute_kelly_weights(scored, backtest_stats)
+    weights_dict, kelly_dict = compute_kelly_weights(scored, backtest_stats)
 
     if not weights_dict:
         log.warning("Strategy B rebalancer: compute_kelly_weights returned empty dict")
         return []
 
     # Maintain descending score order for the dashboard
-    ordered = sorted(weights_dict.keys(), key=lambda sym: weights_dict[sym], reverse=True)
+    ordered = sorted(
+        weights_dict.keys(), key=lambda sym: weights_dict[sym], reverse=True
+    )
     scored_map = {s.symbol: s for s in scored}
 
     allocations: list[HoldingAllocation] = []
@@ -199,18 +214,26 @@ def rebalance(scored: list[ScoredStock], backtest_stats: object | None = None) -
             continue
         w = weights_dict[sym]
         notional = capital * w
-        allocations.append(HoldingAllocation(
-            symbol=s.symbol,
-            score=s.score,
-            weight=round(w, 6),
-            notional=round(notional, 2),
-            current_price=s.current_price,
-            div_yield=s.div_yield,
-            kelly_fraction=half_kelly,
-        ))
+        allocations.append(
+            HoldingAllocation(
+                symbol=s.symbol,
+                score=s.score,
+                weight=round(w, 6),
+                notional=round(notional, 2),
+                current_price=s.current_price,
+                div_yield=s.div_yield,
+                kelly_fraction=kelly_dict.get(sym, 0.0),
+            )
+        )
 
+    avg_kelly = sum(kelly_dict.get(h.symbol, 0.0) for h in allocations) / max(
+        len(allocations), 1
+    )
     log.info(
-        "Strategy B rebalanced: %d holdings | capital=₹%.0f | max_wt=%.1f%% | ½-Kelly=%.4f",
-        len(allocations), capital, config.STRATEGY_B_MAX_WEIGHT * 100, half_kelly,
+        "Strategy B rebalanced: %d holdings | capital=₹%.0f | max_wt=%.1f%% | avg ½-Kelly=%.4f",
+        len(allocations),
+        capital,
+        config.STRATEGY_B_MAX_WEIGHT * 100,
+        avg_kelly,
     )
     return allocations

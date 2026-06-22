@@ -76,6 +76,9 @@ RISK_KELLY_AVG_WIN: float = float(
 RISK_KELLY_AVG_LOSS: float = float(
     os.getenv("RISK_KELLY_AVG_LOSS", "0.018")
 )  # 1.8 % avg losing trade
+RISK_INTRADAY_HALT_THRESHOLD_PCT: float = float(
+    os.getenv("RISK_INTRADAY_HALT_THRESHOLD_PCT", "-3.0")
+)  # % portfolio P&L; auto-arms kill switch when breached intraday
 
 LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
 YFINANCE_BATCH_SIZE: int = int(os.getenv("YFINANCE_BATCH_SIZE", "10"))

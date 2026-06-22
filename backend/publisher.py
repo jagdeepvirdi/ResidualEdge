@@ -151,10 +151,20 @@ def publish_strategy_b_state(snapshot: StrategyBSnapshot) -> None:
     _fire_and_forget(f"{config.SSE_SERVER_URL}/publish/strategy_b", payload)
 
 
-def publish_gatekeeper_state(results: list) -> None:
-    """Serialize a list of GatekeeperResult and POST to /publish/gatekeeper."""
-    from datetime import datetime
+def publish_gatekeeper_state(
+    results: list,
+    var_95_1d: float = 0.0,
+    auto_halt: bool = False,
+    auto_halt_reason: str = "",
+) -> None:
+    """Serialize a list of GatekeeperResult and POST to /publish/gatekeeper.
 
+    Args:
+        results:          List of GatekeeperResult objects.
+        var_95_1d:        1-day 95% portfolio VaR in ₹ (positive amount).
+        auto_halt:        True when intraday circuit breaker has fired.
+        auto_halt_reason: Human-readable reason string for the auto-halt.
+    """
     payload = {
         "rows": [
             {
@@ -169,6 +179,9 @@ def publish_gatekeeper_state(results: list) -> None:
             for r in results
         ],
         "checked_at": datetime.now().strftime("%H:%M:%S"),
+        "var_95_1d": round(var_95_1d, 2),
+        "auto_halt": auto_halt,
+        "auto_halt_reason": auto_halt_reason,
     }
     _fire_and_forget(f"{config.SSE_SERVER_URL}/publish/gatekeeper", payload)
 

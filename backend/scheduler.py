@@ -232,6 +232,189 @@ def job_daily_brief() -> None:
         _try_publish_error("Daily Brief Research", exc)
 
 
+def job_corporate_action_normalizer() -> None:
+    """07:30 IST (daily) — backward-adjust prices for all symbols after overnight data load."""
+    log.info("[SCHEDULER] job_corporate_action_normalizer: starting")
+    try:
+        from publisher import publish_event
+        from normalizer.corporate_actions import compute_adjusted_prices
+
+        publish_event(
+            "Corp Action Normalizer",
+            "running",
+            message="Computing backward-adjusted prices",
+        )
+        n = compute_adjusted_prices()
+        publish_event(
+            "Corp Action Normalizer",
+            "done",
+            rows_processed=n,
+            message=f"{n} adjusted price rows written",
+        )
+        log.info("[SCHEDULER] job_corporate_action_normalizer: %d rows", n)
+    except Exception as exc:
+        log.error("[SCHEDULER] job_corporate_action_normalizer: FAILED — %s", exc)
+        _try_publish_error("Corp Action Normalizer", exc)
+
+
+def job_strategy_b_rebalance() -> None:
+    """Last Friday of month 16:30 IST — compute Strategy B monthly rebalance plan."""
+    log.info("[SCHEDULER] job_strategy_b_rebalance: starting")
+    try:
+        import json
+        from pathlib import Path
+        from publisher import publish_event
+
+        publish_event(
+            "Strategy B · Rebalance",
+            "running",
+            message="Monthly rebalance scoring started",
+        )
+
+        from strategy_b.features import extract_features
+        from strategy_b.scorer import score_stocks
+        from strategy_b.rebalancer import rebalance
+
+        features = extract_features()
+        if not features:
+            publish_event(
+                "Strategy B · Rebalance", "error", message="No feature data available"
+            )
+            log.warning("[SCHEDULER] job_strategy_b_rebalance: no feature data")
+            return
+
+        scored = score_stocks(features)
+        new_holdings = rebalance(scored)
+
+        # Load current holdings for diff
+        holdings_path = Path("data/portfolios/holdings_b.json")
+        current_symbols: set[str] = set()
+        if holdings_path.exists():
+            with open(holdings_path, "r", encoding="utf-8") as f:
+                current = json.load(f)
+            current_symbols = {h.get("tkr", "") for h in current if h.get("tkr")}
+
+        new_symbols = {h.symbol for h in new_holdings}
+        to_buy = sorted(new_symbols - current_symbols)
+        to_sell = sorted(current_symbols - new_symbols)
+        to_resize = sorted(new_symbols & current_symbols)
+
+        plan = {
+            "computed_at": datetime.now().isoformat(),
+            "to_buy": to_buy,
+            "to_sell": to_sell,
+            "to_resize": to_resize,
+            "new_allocation": [
+                {
+                    "symbol": h.symbol,
+                    "weight_pct": round(h.weight * 100, 2),
+                    "notional_rs": round(h.notional, 2),
+                    "kelly_f": round(h.kelly_fraction, 4),
+                }
+                for h in new_holdings
+            ],
+        }
+
+        plan_path = Path("data/portfolios/rebalance_plan_b.json")
+        plan_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(plan_path, "w", encoding="utf-8") as f:
+            json.dump(plan, f, indent=2)
+
+        msg = (
+            f"Plan ready: {len(to_buy)} new, "
+            f"{len(to_sell)} exit, {len(to_resize)} resize"
+        )
+        publish_event(
+            "Strategy B · Rebalance",
+            "done",
+            rows_processed=len(new_holdings),
+            message=msg,
+        )
+
+        try:
+            from notifier import send_message
+
+            lines = ["📊 <b>Strategy B Monthly Rebalance Plan</b>"]
+            if to_buy:
+                lines.append(f"🟢 Buy ({len(to_buy)}): {', '.join(to_buy[:10])}")
+            if to_sell:
+                lines.append(f"🔴 Exit ({len(to_sell)}): {', '.join(to_sell[:10])}")
+            if to_resize:
+                lines.append(
+                    f"🔄 Resize ({len(to_resize)}): {', '.join(to_resize[:10])}"
+                )
+            lines.append("Plan saved → data/portfolios/rebalance_plan_b.json")
+            send_message("\n".join(lines))
+        except Exception:
+            pass
+
+        log.info("[SCHEDULER] job_strategy_b_rebalance: %s", msg)
+
+    except Exception as exc:
+        log.error("[SCHEDULER] job_strategy_b_rebalance: FAILED — %s", exc)
+        _try_publish_error("Strategy B · Rebalance", exc)
+
+
+def job_intraday_circuit_breaker() -> None:
+    """Every 30 min 09:00–15:30 IST (Mon-Fri) — auto-halt if portfolio P&L < threshold."""
+    log.info("[SCHEDULER] job_intraday_circuit_breaker: checking portfolio P&L")
+    try:
+        import json
+        from pathlib import Path
+        from publisher import publish_event
+        from risk.gatekeeper import check_intraday_circuit_breaker
+
+        holdings_path = Path("data/portfolios/holdings_b.json")
+        if not holdings_path.exists():
+            log.debug(
+                "job_intraday_circuit_breaker: holdings_b.json not found — skipping"
+            )
+            return
+
+        with open(holdings_path, "r", encoding="utf-8") as f:
+            holdings = json.load(f)
+
+        should_halt, reason, pnl_pct = check_intraday_circuit_breaker(holdings)
+
+        publish_event(
+            "Intraday P&L Check",
+            "error" if should_halt else "done",
+            message=(
+                f"P&L: {pnl_pct:+.2f}%"
+                + (f" — AUTO-HALT: {reason}" if should_halt else "")
+            ),
+        )
+
+        if should_halt:
+            halt_path = Path("data/signals/auto_halt.json")
+            halt_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(halt_path, "w", encoding="utf-8") as f:
+                json.dump(
+                    {
+                        "armed": True,
+                        "reason": reason,
+                        "triggered_at": datetime.now().isoformat(),
+                    },
+                    f,
+                )
+
+            log.error("[SCHEDULER] AUTO-HALT triggered — %s", reason)
+            _run_and_broadcast_gatekeeper()
+
+            try:
+                from notifier import send_message
+
+                send_message(
+                    f"🚨 <b>AUTO-HALT TRIGGERED</b>\n{reason}\n"
+                    "Kill switch armed. Manual intervention required to resume."
+                )
+            except Exception:
+                pass
+
+    except Exception as exc:
+        log.error("[SCHEDULER] job_intraday_circuit_breaker: FAILED — %s", exc)
+
+
 def job_coint_health_check() -> None:
     """Sunday 20:00 IST — weekly Engle-Granger health check on deployed pairs."""
     log.info("[SCHEDULER] job_coint_health_check: starting")
@@ -302,17 +485,20 @@ def job_coint_health_check() -> None:
 
 
 def _run_and_broadcast_gatekeeper() -> None:
-    """Run gatekeeper over Strategy B holdings and POST results to SSE."""
+    """Run gatekeeper over Strategy B holdings and POST results to SSE.
+
+    Also computes portfolio VaR and includes any active auto-halt state in the broadcast.
+    """
     import json
     from pathlib import Path
 
     import config
-    from risk.gatekeeper import run_gatekeeper
+    from risk.gatekeeper import run_gatekeeper, compute_portfolio_var
     from publisher import publish_gatekeeper_state
 
-    # Load symbols from the live holdings file committed via CSV import / rebalancer.
-    # This ensures the gatekeeper checks the stocks that actually hold real capital.
+    # Load holdings from the live holdings file so the gatekeeper checks real capital.
     holdings_path = Path("data/portfolios/holdings_b.json")
+    holdings: list[dict] = []
     symbols: list[str] = []
     if holdings_path.exists():
         try:
@@ -338,7 +524,37 @@ def _run_and_broadcast_gatekeeper() -> None:
         "holdings_b.json" if holdings_path.exists() else "universe fallback",
     )
     results = run_gatekeeper(symbols)
-    publish_gatekeeper_state(results)
+
+    # Portfolio VaR (historical simulation, 1-day 95%)
+    var_95_1d = 0.0
+    if holdings:
+        try:
+            var_95_1d = compute_portfolio_var(holdings)
+            log.info("_run_and_broadcast_gatekeeper: VaR 95%% 1d = ₹%.0f", var_95_1d)
+        except Exception as exc:
+            log.warning(
+                "_run_and_broadcast_gatekeeper: VaR failed (non-fatal) — %s", exc
+            )
+
+    # Check persisted auto-halt state (written by circuit breaker job)
+    auto_halt = False
+    auto_halt_reason = ""
+    halt_path = Path("data/signals/auto_halt.json")
+    if halt_path.exists():
+        try:
+            with open(halt_path, "r", encoding="utf-8") as f:
+                halt_data = json.load(f)
+            auto_halt = bool(halt_data.get("armed", False))
+            auto_halt_reason = str(halt_data.get("reason", ""))
+        except Exception:
+            pass
+
+    publish_gatekeeper_state(
+        results,
+        var_95_1d=var_95_1d,
+        auto_halt=auto_halt,
+        auto_halt_reason=auto_halt_reason,
+    )
 
 
 def _try_publish_error(stage: str, exc: Exception) -> None:
@@ -434,6 +650,14 @@ def start_scheduler() -> BackgroundScheduler:
         replace_existing=True,
         misfire_grace_time=1800,
     )
+    _scheduler.add_job(
+        job_corporate_action_normalizer,
+        CronTrigger(hour=7, minute=30, timezone=_IST),
+        id="corp_action_normalizer",
+        name="Corporate action normalizer: backward-adjust prices",
+        replace_existing=True,
+        misfire_grace_time=1800,
+    )
 
     _scheduler.add_job(
         job_morning_pipeline,
@@ -444,12 +668,30 @@ def start_scheduler() -> BackgroundScheduler:
         misfire_grace_time=1800,
     )
     _scheduler.add_job(
+        job_intraday_circuit_breaker,
+        CronTrigger(day_of_week="mon-fri", hour="9-15", minute="*/30", timezone=_IST),
+        id="intraday_circuit_breaker",
+        name="Intraday P&L circuit breaker (auto-halt at threshold)",
+        replace_existing=True,
+        misfire_grace_time=600,
+    )
+    _scheduler.add_job(
         job_eod_pipeline,
         CronTrigger(hour=16, minute=0, timezone=_IST),
         id="eod_pipeline",
         name="EOD pipeline: gatekeeper + SSE broadcast",
         replace_existing=True,
         misfire_grace_time=1800,
+    )
+    _scheduler.add_job(
+        job_strategy_b_rebalance,
+        CronTrigger(
+            month="*", day="25-31", day_of_week="fri", hour=16, minute=30, timezone=_IST
+        ),
+        id="strategy_b_rebalance",
+        name="Strategy B: monthly rebalance plan (last Friday of month)",
+        replace_existing=True,
+        misfire_grace_time=3600,
     )
     _scheduler.add_job(
         job_macro_pipeline,
@@ -495,8 +737,11 @@ def start_scheduler() -> BackgroundScheduler:
     _scheduler.add_listener(_job_listener, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
     _scheduler.start()
     log.info(
-        "[SCHEDULER] Started — jobs: renew_token@06:00, morning_pipeline@09:15, "
-        "eod_pipeline@16:00, macro_pipeline@16:02, strategy_e_pipeline@16:05, "
+        "[SCHEDULER] Started — jobs: renew_token@06:00, daily_brief@07:00 (Mon-Fri), "
+        "corp_action_normalizer@07:30, morning_pipeline@09:15, "
+        "intraday_circuit_breaker@09:00-15:30/30min (Mon-Fri), "
+        "eod_pipeline@16:00, strategy_b_rebalance@16:30 (last Fri of month), "
+        "macro_pipeline@16:02, strategy_e_pipeline@16:05, "
         "conviction_pipeline@16:10, brahma_pipeline@18:00, "
         "coint_health_check@Sun20:00 (all IST)"
     )

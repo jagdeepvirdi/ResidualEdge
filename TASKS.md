@@ -32,11 +32,11 @@ These are correctness and safety failures affecting live capital. No new feature
 
 ### 12-B: HIGH — This Sprint (Risk & Automation)
 
-- [ ] **Add Strategy B monthly rebalance cron job.** `backend/scheduler.py` — new `job_strategy_b_rebalance()` triggered last Friday of each month at 16:30 IST. Compute EN scores, diff against current holdings, generate buy/sell list, log to dashboard. The live strategy's most important automated function does not currently exist as a scheduled job. (MISSING-001, ACTION-012)
-- [ ] **Add corporate action normalizer daily cron job.** `backend/scheduler.py` — new `job_corporate_action_normalizer()` at 07:30 IST. `normalizer/corporate_actions.py` exists but is never invoked. Un-normalised splits/bonuses corrupt all downstream price series. (MISSING-003, ACTION-013)
-- [ ] **Add auto-halt intraday P&L circuit breaker.** `backend/risk/gatekeeper.py` + `backend/publisher.py` + frontend — configurable intraday P&L loss threshold (default -3%) that auto-arms the kill switch and fires a Telegram alert. Kill switch is currently manual-only. (ISSUE-054, ACTION-014)
-- [ ] **Add portfolio-level Value at Risk (VaR) to Risk tab.** `frontend/src/components/RiskGatekeeper.tsx` — historical-simulation 1-day 95% VaR using last 252 days of daily portfolio returns. Display as "₹X worst-day loss at 95% confidence." (ISSUE-052, ACTION-015)
-- [ ] **Fix per-stock Kelly fraction derivation.** `backend/risk/gatekeeper.py` + `backend/strategy_b/scorer.py` — all 15 holdings show identical Kelly fraction (0.1250) because Kelly is computed from global config parameters. Derive per-stock Kelly from each stock's actual backtest win rate and avg trade size. (ISSUE-016, ISSUE-053, ACTION-007)
+- [x] **Add Strategy B monthly rebalance cron job.** `backend/scheduler.py` — new `job_strategy_b_rebalance()` triggered last Friday of each month at 16:30 IST. Compute EN scores, diff against current holdings, generate buy/sell list, log to dashboard. The live strategy's most important automated function does not currently exist as a scheduled job. (MISSING-001, ACTION-012)
+- [x] **Add corporate action normalizer daily cron job.** `backend/scheduler.py` — new `job_corporate_action_normalizer()` at 07:30 IST. `normalizer/corporate_actions.py` exists but is never invoked. Un-normalised splits/bonuses corrupt all downstream price series. (MISSING-003, ACTION-013)
+- [x] **Add auto-halt intraday P&L circuit breaker.** `backend/risk/gatekeeper.py` + `backend/publisher.py` + frontend — configurable intraday P&L loss threshold (default -3%) that auto-arms the kill switch and fires a Telegram alert. Kill switch is currently manual-only. (ISSUE-054, ACTION-014)
+- [x] **Add portfolio-level Value at Risk (VaR) to Risk tab.** `frontend/src/components/RiskGatekeeper.tsx` — historical-simulation 1-day 95% VaR using last 252 days of daily portfolio returns. Display as "₹X worst-day loss at 95% confidence." (ISSUE-052, ACTION-015)
+- [x] **Fix per-stock Kelly fraction derivation.** `backend/risk/gatekeeper.py` + `backend/strategy_b/scorer.py` — all 15 holdings show identical Kelly fraction (0.1250) because Kelly is computed from global config parameters. Derive per-stock Kelly from each stock's actual backtest win rate and avg trade size. (ISSUE-016, ISSUE-053, ACTION-007)
 
 ---
 

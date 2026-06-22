@@ -8,6 +8,9 @@ interface Props {
   openOrders: number
   killArmed: boolean
   onToggleKill: () => void
+  var95?: number        // 1-day 95% portfolio VaR in ₹
+  autoHalt?: boolean    // true when circuit breaker fired
+  autoHaltReason?: string
 }
 
 function VolTable({ volRows }: { volRows: VolRow[] }) {
@@ -56,7 +59,14 @@ function VolTable({ volRows }: { volRows: VolRow[] }) {
   )
 }
 
-function KillSwitch({ openOrders, killArmed, onToggleKill }: { openOrders: number; killArmed: boolean; onToggleKill: () => void }) {
+function KillSwitch({ openOrders, killArmed, onToggleKill, var95, autoHalt, autoHaltReason }: {
+  openOrders: number
+  killArmed: boolean
+  onToggleKill: () => void
+  var95?: number
+  autoHalt?: boolean
+  autoHaltReason?: string
+}) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [confirmInput, setConfirmInput] = useState('')
 
@@ -154,18 +164,37 @@ function KillSwitch({ openOrders, killArmed, onToggleKill }: { openOrders: numbe
       )}
 
       {/* Kill switch card */}
-      <div style={{ background: C.bgCard, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ background: C.bgCard, border: `1px solid ${autoHalt ? 'rgba(255,107,107,0.5)' : C.border}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
         <PanelHeader title="Kill Switch" />
         <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14, flex: 1 }}>
+
+          {/* Auto-halt banner — shown when circuit breaker fired */}
+          {autoHalt && (
+            <div style={{
+              background: 'rgba(255,107,107,0.12)', border: '1px solid rgba(255,107,107,0.4)',
+              borderRadius: RADIUS.md, padding: '10px 12px',
+              display: 'flex', flexDirection: 'column', gap: 4,
+            }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#ff6b6b', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                Circuit Breaker Triggered
+              </span>
+              <span style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.5 }}>
+                {autoHaltReason || 'Intraday P&L exceeded auto-halt threshold.'}
+              </span>
+            </div>
+          )}
+
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <span style={{ fontSize: 11, color: C.textSub }}>Gross exposure</span>
-              <span style={{ fontFamily: FONT.mono, fontSize: 16, color: '#fff', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>1.92x</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, textAlign: 'right' }}>
               <span style={{ fontSize: 11, color: C.textSub }}>Open orders</span>
               <span style={{ fontFamily: FONT.mono, fontSize: 16, color: '#fff', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                 {killArmed ? 0 : openOrders}
+              </span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, textAlign: 'right' }}>
+              <span style={{ fontSize: 11, color: C.textSub }}>VaR 95% 1-day</span>
+              <span style={{ fontFamily: FONT.mono, fontSize: 16, color: var95 && var95 > 0 ? '#f59e0b' : C.textDim, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                {var95 && var95 > 0 ? `₹${var95.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}
               </span>
             </div>
           </div>
@@ -190,11 +219,18 @@ function KillSwitch({ openOrders, killArmed, onToggleKill }: { openOrders: numbe
   )
 }
 
-export function RiskGatekeeper({ volRows, openOrders, killArmed, onToggleKill }: Props) {
+export function RiskGatekeeper({ volRows, openOrders, killArmed, onToggleKill, var95, autoHalt, autoHaltReason }: Props) {
   return (
     <section style={{ display: 'grid', gridTemplateColumns: '1.7fr 1fr', gap: 18, alignItems: 'start' }}>
       <VolTable volRows={volRows} />
-      <KillSwitch openOrders={openOrders} killArmed={killArmed} onToggleKill={onToggleKill} />
+      <KillSwitch
+        openOrders={openOrders}
+        killArmed={killArmed}
+        onToggleKill={onToggleKill}
+        var95={var95}
+        autoHalt={autoHalt}
+        autoHaltReason={autoHaltReason}
+      />
     </section>
   )
 }
