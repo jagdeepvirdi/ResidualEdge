@@ -66,7 +66,14 @@ read_pid()  { local f; f="$(pid_file "$1")"; [ -f "$f" ] && cat "$f" || echo "";
 
 is_running() {
   local pid; pid="$(read_pid "$1")"
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+  [ -n "$pid" ] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  # Guard against PID reuse: confirm the process is one of our expected services.
+  local name; name="$(ps -o comm= -p "$pid" 2>/dev/null || true)"
+  case "$name" in
+    cmd|node|python|python3|uvicorn|npm) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 kill_service() {

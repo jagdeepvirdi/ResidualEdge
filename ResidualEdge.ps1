@@ -94,7 +94,14 @@ function Read-PidVal([string]$Name) {
 function Test-Running([string]$Name) {
     $p = Read-PidVal $Name
     if ($null -eq $p) { return $false }
-    try { $null = Get-Process -Id $p -ErrorAction Stop; $true } catch { $false }
+    try {
+        $proc = Get-Process -Id $p -ErrorAction Stop
+        # Guard against PID reuse: the process must look like our service.
+        # Accept cmd, node, python, uvicorn as valid service process names.
+        $validNames = @('cmd', 'node', 'python', 'python3', 'uvicorn')
+        if ($validNames -notcontains $proc.ProcessName) { return $false }
+        $true
+    } catch { $false }
 }
 
 function Stop-ProcessTree([int]$ParentPid) {
