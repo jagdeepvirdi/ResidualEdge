@@ -44,16 +44,15 @@ function StageChip({ ev }: { ev: PipelineEvent }) {
 
 interface Props {
   stages: PipelineEvent[]
-  runId: number
 }
 
-export function PipelineMonitor({ stages, runId }: Props) {
+export function PipelineMonitor({ stages }: Props) {
   const doneCount = stages.filter((s) => s.status === 'done').length
-  const pct = Math.round(doneCount / stages.length * 100) + '%'
+  const pct = stages.length ? Math.round(doneCount / stages.length * 100) + '%' : null
 
   const right = (
     <span style={{ fontSize: 11, color: C.textSub, fontFamily: FONT.mono }}>
-      run #{runId} · {pct} complete
+      {pct == null ? 'no pipeline run since this page opened' : `${pct} complete`}
     </span>
   )
 

@@ -306,7 +306,7 @@ export function StrategyDPanel() {
             border: `1px solid ${isLiveData ? 'rgba(52,210,123,0.3)' : 'rgba(255,107,107,0.2)'}`,
             color: isLiveData ? '#34d27b' : '#ff6b6b',
           }}>
-            {isLiveData ? 'LIVE DATA' : 'MOCK DATA'}
+            {isLiveData ? 'SAVED FILE' : 'MOCK DATA'}
           </span>
 
           {/* Telegram status chip (ACTION-028) */}

@@ -5,7 +5,7 @@ import type { VolRow, SectorConcentrationRow } from '../types'
 
 interface Props {
   volRows: VolRow[]
-  openOrders: number
+  openOrders: number | null
   killArmed: boolean
   onToggleKill: () => void
   var95?: number        // 1-day 95% portfolio VaR in ₹
@@ -84,7 +84,7 @@ function VolTable({ volRows }: { volRows: VolRow[] }) {
 }
 
 function KillSwitch({ openOrders, killArmed, onToggleKill, var95, autoHalt, autoHaltReason }: {
-  openOrders: number
+  openOrders: number | null
   killArmed: boolean
   onToggleKill: () => void
   var95?: number
@@ -212,7 +212,7 @@ function KillSwitch({ openOrders, killArmed, onToggleKill, var95, autoHalt, auto
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
               <span style={{ fontSize: 11, color: C.textSub }}>Open orders</span>
               <span style={{ fontFamily: FONT.mono, fontSize: 16, color: '#fff', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                {killArmed ? 0 : openOrders}
+                {openOrders ?? '—'}
               </span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3, textAlign: 'right' }}>

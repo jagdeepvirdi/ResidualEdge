@@ -582,6 +582,68 @@ def _xirr(cashflows: list[tuple[date, float]], guess: float = 0.10) -> float | N
     return None
 
 
+def last_session_pnl(
+    holdings: list[dict], closes: dict[str, list[tuple[date, float]]]
+) -> dict:
+    """
+    P&L of current holdings over the last stored session.
+
+    ``closes`` maps symbol → [(latest date, close), (previous date, close)].
+    A holding without two closes, or whose latest close is older than the
+    others, is listed in ``missing`` instead of being estimated.
+    """
+    latest = max((rows[0][0] for rows in closes.values() if rows), default=None)
+    pnl, prior, missing = 0.0, 0.0, []
+    for holding in holdings:
+        symbol, qty = holding.get("tkr"), holding.get("qty") or 0
+        rows = closes.get(symbol, [])
+        if len(rows) < 2 or rows[0][0] != latest:
+            missing.append(symbol)
+            continue
+        pnl += qty * (rows[0][1] - rows[1][1])
+        prior += qty * rows[1][1]
+
+    if prior <= 0:
+        return {"pnl": None, "pct": None, "as_of": None, "missing": sorted(missing)}
+    return {
+        "pnl": round(pnl, 2),
+        "pct": round(pnl / prior * 100, 2),
+        "as_of": latest.isoformat(),
+        "missing": sorted(missing),
+    }
+
+
+@router.get("/portfolio/last_session_pnl")
+async def get_last_session_pnl():
+    """Strategy B P&L for the last session held in the database."""
+    holdings: list[dict] = []
+    if HOLDINGS_PATH.exists():
+        try:
+            holdings = json.loads(HOLDINGS_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise HTTPException(500, f"Failed to read holdings: {exc}") from exc
+    if not holdings:
+        return last_session_pnl([], {})
+
+    from sqlalchemy import select
+
+    from db.connection import get_engine
+    from db.models import ohlcv_raw
+
+    closes: dict[str, list[tuple[date, float]]] = {}
+    with get_engine().connect() as conn:
+        for holding in holdings:
+            rows = conn.execute(
+                select(ohlcv_raw.c.trade_date, ohlcv_raw.c.close)
+                .where(ohlcv_raw.c.symbol == holding.get("tkr"))
+                .where(ohlcv_raw.c.close.is_not(None))
+                .order_by(ohlcv_raw.c.trade_date.desc())
+                .limit(2)
+            ).fetchall()
+            closes[holding.get("tkr")] = [(r[0], float(r[1])) for r in rows]
+    return last_session_pnl(holdings, closes)
+
+
 @router.get("/portfolio/xirr")
 async def get_portfolio_xirr():
     """Compute money-weighted IRR (XIRR) for Strategy B from committed holdings."""

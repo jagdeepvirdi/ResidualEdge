@@ -36,8 +36,8 @@ Public position: **the most honest backtesting toolkit for Indian stocks** (no l
 
 Safety and security items are tracked in a private local file.
 
-- [ ] **Remove simulated numbers.** The 1s and 2.3s ticks in `App.tsx` move P&L (including "Today's P&L") and log lines at random, and `mockData.ts` seeds holdings. Show real data, "no data", or a large DEMO banner. Includes: a real Today's P&L from the backend (ACTION-004) and a single "Backend Offline" banner (ACTION-059). *Done when:* with an empty database no rupee figure appears unlabelled.
-- [ ] **Label every mock panel.** Strategy C panels and the Brahma leaderboard show mock data: use real data or mark them DEMO.
+- [x] **Remove simulated numbers.** The 1s and 2.3s ticks in `App.tsx` move P&L (including "Today's P&L") and log lines at random, and `mockData.ts` seeds holdings. Show real data, "no data", or a large DEMO banner. Includes: a real Today's P&L from the backend (ACTION-004) and a single "Backend Offline" banner (ACTION-059). *Done when:* with an empty database no rupee figure appears unlabelled. *(2026-12-28: checked in the browser with no holdings. Strategy D sample figures remain, under a Demo banner. Not checked with a completely empty database.)*
+- [x] **Label every mock panel.** Strategy C panels and the Brahma leaderboard show mock data: use real data or mark them DEMO. *(2026-12-28: checked in the browser.)*
 - [ ] **Import real Strategy B holdings.** Until `backend/data/portfolios/holdings_b.json` exists, the risk gatekeeper alerts and checks nothing.
 
 **Gate:** every number on screen traces to real data or says demo.

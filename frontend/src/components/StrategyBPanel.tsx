@@ -7,7 +7,7 @@ import type { Holding, DividendRow, LedgerRow, OvbFlag } from '../types'
 
 interface Props {
   holdings: Holding[]
-  capital: number
+  capital: number | null
   dividends: DividendRow[]
   ovbFlags?: OvbFlag[]
   // 2-D: Capital ledger expanded fields
@@ -250,7 +250,7 @@ function HoldingsTable({
         </div>
       </div>
 
-      {totalInvested != null && (
+      {totalInvested != null && n > 0 && (
         <div style={{ marginBottom: 9, fontSize: 11, color: C.textVeryFaint, lineHeight: 1.5 }}>
           How the model allocated <span style={{ color: C.textMuted }}>₹{Math.round(totalInvested).toLocaleString('en-IN')}</span> across{' '}
           <span style={{ color: C.textMuted }}>{n} holdings</span>. Weights are Elastic-Net scores normalised to 100%, capped at 15% per stock.
@@ -393,7 +393,7 @@ function CapitalLedger({
   unrealised_pnl, realised_pnl, dividend_income, total_return_pct,
   baseCapital, realisedPnl,
 }: {
-  capital: number
+  capital: number | null
   seed_capital?: number | null
   topups_total?: number | null
   total_invested?: number | null
@@ -416,7 +416,7 @@ function CapitalLedger({
     { label: 'Seed capital',     val: fmtInr(seed),                    color: seed != null ? C.textHigh : dimmed,    weight: 500 },
     { label: 'Monthly top-ups',  val: fmtInr(topups, '+₹'),            color: topups != null ? '#34d27b' : dimmed,   weight: 500 },
     { label: 'Total invested',   val: fmtInr(total_invested ?? capital), color: C.textMuted,                           weight: 500 },
-    { label: 'Total deployed',   val: '₹' + Math.round(capital).toLocaleString('en-IN'), color: C.goldLight,        weight: 700 },
+    { label: 'Total deployed',   val: capital == null ? '—' : '₹' + Math.round(capital).toLocaleString('en-IN'), color: C.goldLight,        weight: 700 },
   ]
 
   const extRows: LedgerRow[] = isExpanded ? [
@@ -572,7 +572,7 @@ export function StrategyBPanel({
   thesisStatusMap = {},
   onHoldingClick,
 }: Props) {
-  const stats = `Seed ₹25,000 · Top-up ₹10,000–₹20,000/mo · ${holdings.length} holdings · Max weight 15%`
+  const stats = `Planned: seed ₹25,000 · top-up ₹10,000–₹20,000/mo · ${holdings.length} holdings · Max weight 15%`
   const ovbFlagged = new Set(ovbFlags.map((f) => f.symbol))
 
   const [panicAlerts, setPanicAlerts] = useState<any[]>([])
@@ -720,7 +720,7 @@ export function StrategyBPanel({
       <div style={{ padding: 16 }}>
         <HoldingsTable
           holdings={holdings}
-          totalInvested={total_invested ?? capital}
+          totalInvested={total_invested ?? capital ?? 0}
           n={holdings.length}
           ovbFlagged={ovbFlagged}
           thesisStatusMap={thesisStatusMap}

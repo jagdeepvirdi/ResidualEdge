@@ -7,7 +7,7 @@ import type { OvbFlag, PairRow, ScatterPoint } from '../types'
 interface Props {
   scatter: ScatterPoint[]
   pairs: PairRow[]
-  beta: number
+  beta: number | null
   n_outliers?: number
   n_symbols?: number
   ovbFlags?: OvbFlag[]
@@ -349,7 +349,7 @@ function PairLegCorrelationMatrix({ pairs }: { pairs: PairRow[] }) {
 }
 
 export function StrategyAPanel({ scatter, pairs, beta, n_outliers = 0, n_symbols = 0, ovbFlags = [] }: Props) {
-  const stats = `Target beta ±0.15 · Current beta ${beta >= 0 ? '+' : ''}${beta.toFixed(3)} · ${n_outliers} outlier signals · ${n_symbols} symbol universe`
+  const stats = `Target beta ±0.15 · Current beta ${beta == null ? '—' : `${beta >= 0 ? '+' : ''}${beta.toFixed(3)}`} · ${n_outliers} outlier signals · ${n_symbols} symbol universe`
   return (
     <div style={{ background: C.bgCard, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <PanelHeader title="Strategy A · Idiosyncratic Residual Engine" live />
@@ -364,7 +364,7 @@ export function StrategyAPanel({ scatter, pairs, beta, n_outliers = 0, n_symbols
         <ScatterChart scatter={scatter} />
         <PairsTable pairs={pairs} />
         <PairLegCorrelationMatrix pairs={pairs} />
-        <BetaGauge beta={beta} />
+        {beta != null && <BetaGauge beta={beta} />}
         <OvbFlagsTable flags={ovbFlags} />
       </div>
     </div>

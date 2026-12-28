@@ -1,7 +1,7 @@
 import { authFetch } from './api'
-import { useState, useEffect, useRef } from 'react'
+import { Banner } from './components/Banner'
+import { useState, useEffect } from 'react'
 import { C, FONT } from './theme'
-import { INITIAL_STATE, LOG_POOL, nowStr } from './mockData'
 import { useSSE } from './hooks/useSSE'
 import { useClock } from './hooks/useClock'
 import { TopNav } from './components/TopNav'
@@ -36,12 +36,15 @@ import type {
 // ---- Internal state slices (not exported — implementation detail of App) ----
 
 interface TickState {
-  pnl: number
-  pnlPct: number
-  beta: number
-  signals: number
-  uptimeSec: number
+  beta: number | null
   stages: PipelineEvent[]
+}
+
+interface LastSessionPnl {
+  pnl: number | null
+  pct: number | null
+  as_of: string | null
+  missing: string[]
 }
 
 interface StrategyState {
@@ -49,12 +52,12 @@ interface StrategyState {
   pairs: PairRow[]
   holdings: Holding[]
   dividends: DividendRow[]
-  capital: number
+  capital: number | null
   backtest: BacktestState | null
   n_outliers: number
   n_symbols: number
-  pnl_a: number
-  pnl_b: number
+  pnl_a: number | null
+  pnl_b: number | null
   ovbFlags: OvbFlag[]
   // 2-D: Strategy B capital ledger fields
   seed_capital?: number | null
@@ -77,8 +80,7 @@ interface LogState {
 interface MiscState {
   systemStatus: 'Live' | 'Paper' | 'Halted'
   killArmed: boolean
-  openOrders: number
-  runId: number
+  openOrders: number | null
   volRows: VolRow[]
   var95: number
   autoHalt: boolean
@@ -89,46 +91,32 @@ interface MiscState {
 
 // -------------------------------------------------------------------------
 
-const LID = { current: 10 }
+const LID = { current: 0 }
+const STARTED_AT = Date.now()
 
 export default function App() {
-  const [tickState, setTickState] = useState<TickState>({
-    pnl:       INITIAL_STATE.pnl,
-    pnlPct:    INITIAL_STATE.pnlPct,
-    beta:      INITIAL_STATE.beta,
-    signals:   INITIAL_STATE.signals,
-    uptimeSec: INITIAL_STATE.uptimeSec,
-    stages:    INITIAL_STATE.stages,
-  })
+  // Nothing is seeded: every value stays empty until the backend supplies it
+  const [tickState, setTickState] = useState<TickState>({ beta: null, stages: [] })
 
   const [strategyState, setStrategyState] = useState<StrategyState>({
-    scatter:    INITIAL_STATE.scatter,
-    pairs:      INITIAL_STATE.pairs,
-    holdings:   INITIAL_STATE.holdings,
-    dividends:  INITIAL_STATE.dividends,
-    capital:    INITIAL_STATE.capital,
-    backtest:   INITIAL_STATE.backtest,
-    n_outliers: INITIAL_STATE.n_outliers,
-    n_symbols:  INITIAL_STATE.n_symbols,
-    pnl_a:      INITIAL_STATE.pnl_a,
-    pnl_b:      INITIAL_STATE.pnl_b,
-    ovbFlags:   INITIAL_STATE.ovbFlags,
+    scatter: [], pairs: [], holdings: [], dividends: [], ovbFlags: [],
+    capital: null, backtest: null, n_outliers: 0, n_symbols: 0,
+    pnl_a: null, pnl_b: null,
   })
 
-  const [logState, setLogState] = useState<LogState>({
-    logs: INITIAL_STATE.logs,
-  })
+  const [logState, setLogState] = useState<LogState>({ logs: [] })
 
   const [miscState, setMiscState] = useState<MiscState>({
-    systemStatus:   INITIAL_STATE.systemStatus,
-    killArmed:      INITIAL_STATE.killArmed,
-    openOrders:     INITIAL_STATE.openOrders,
-    runId:          INITIAL_STATE.runId,
-    volRows:        INITIAL_STATE.volRows,
+    systemStatus:   'Paper',
+    killArmed:      false,
+    openOrders:     null,
+    volRows:        [],
     var95:          0,
     autoHalt:       false,
     autoHaltReason: '',
   })
+
+  const [lastPnl, setLastPnl] = useState<LastSessionPnl | null>(null)
 
   const [activeTab, setActiveTab] = useState<NavTab>('Overview')
   const clock = useClock()
@@ -148,11 +136,7 @@ export default function App() {
   const [selectedStockSymbol, setSelectedStockSymbol] = useState<string | null>(null)
   const [thesisStatusMap, setThesisStatusMap] = useState<Record<string, string>>({})
 
-  // Latched true once real backend data has arrived; prevents mock tick from overwriting
-  const hasRealStrategyA = useRef(false)
-  const hasRealStrategyB = useRef(false)
-  const hasRealBacktest = useRef(false)
-  // Drives the MOCK DATA / LIVE badge in StatStrip
+  // Drives the NO DATA / LIVE badge in StatStrip
   const [isLiveData, setIsLiveData] = useState(false)
 
   // Pipeline events → tickState.stages (updating existing or dynamically appending new stages)
@@ -171,12 +155,19 @@ export default function App() {
       }
       return { ...prev, stages }
     })
+    setLogState((prev) => ({
+      logs: [...prev.logs, {
+        id:    LID.current++,
+        t:     new Date().toLocaleTimeString('en-GB'),
+        level: (lastEvent.status === 'error' ? 'ERROR' : 'INFO') as LogEntry['level'],
+        msg:   `${lastEvent.stage}: ${lastEvent.status}${lastEvent.message ? ` | ${lastEvent.message}` : ''}`,
+      }].slice(-60),
+    }))
   }, [lastEvent])
 
   // Strategy A SSE → strategyState (scatter/pairs/n_*) + tickState.beta
   useEffect(() => {
     if (!lastStrategyAState) return
-    hasRealStrategyA.current = true
     setIsLiveData(true)
     setStrategyState((prev) => ({
       ...prev,
@@ -191,7 +182,6 @@ export default function App() {
   // Strategy B SSE → strategyState (holdings/dividends/capital + 2-D ledger fields)
   useEffect(() => {
     if (!lastStrategyBState) return
-    hasRealStrategyB.current = true
     setIsLiveData(true)
     setStrategyState((prev) => ({
       ...prev,
@@ -213,7 +203,6 @@ export default function App() {
   // Backtest SSE → strategyState.backtest
   useEffect(() => {
     if (!lastBacktestState) return
-    hasRealBacktest.current = true
     setIsLiveData(true)
     setStrategyState((prev) => ({ ...prev, backtest: lastBacktestState }))
   }, [lastBacktestState])
@@ -238,7 +227,7 @@ export default function App() {
     }))
   }, [lastGatekeeperState])
 
-  // Fetch OVB flags once on mount; replaces mock data when backend is available
+  // Fetch OVB flags once on mount; shown when the backend has them
   useEffect(() => {
     fetch('http://localhost:8765/ovb/latest')
       .then((r) => (r.ok ? r.json() : []))
@@ -247,7 +236,7 @@ export default function App() {
           setStrategyState((prev) => ({ ...prev, ovbFlags: data }))
         }
       })
-      .catch(() => {}) // silently keep mock flags if backend is down
+      .catch(() => {}) // the offline banner covers this
   }, [])
 
   // Strategy E SSE -> strategyEState
@@ -295,69 +284,17 @@ export default function App() {
     setStockIntelOpen(true)
   }
 
-  // 1s tick: animate P&L, beta, pipeline stages (mock only until real data arrives)
+  // Real P&L for the last stored session; refreshed when holdings change
   useEffect(() => {
-    const id = setInterval(() => {
-      setTickState((prev) => {
-        const pnl = prev.pnl + Math.round((Math.random() - 0.45) * 2400)
-        const pnlPct = +((pnl / 72100000) * 100).toFixed(2)
-        const signals = prev.signals + (Math.random() < 0.25 ? 1 : 0)
-
-        let beta = prev.beta
-        if (!hasRealStrategyA.current) {
-          beta = +(prev.beta + (Math.random() - 0.5) * 0.012).toFixed(3)
-          beta = Math.max(-0.19, Math.min(0.19, beta))
-        }
-
-        const stages = prev.stages.map((st) => ({ ...st }))
-        const running = stages.find((x) => x.status === 'running')
-        if (running) {
-          running.rows_processed = Math.min(382000, running.rows_processed + Math.floor(Math.random() * 3200))
-          running.timestamp = nowStr()
-          if (running.rows_processed >= 382000) {
-            running.status = 'done'
-            const idx = stages.indexOf(running)
-            if (stages[idx + 1]) { stages[idx + 1].status = 'running'; stages[idx + 1].timestamp = nowStr() }
-          }
-        }
-
-        return { ...prev, pnl, pnlPct, beta, signals, stages, uptimeSec: prev.uptimeSec + 1 }
-      })
-
-      // Mock-animate scatter + pnl_a only until real SSE snapshots arrive
-      if (!hasRealStrategyA.current) {
-        setStrategyState((prev) => ({
-          ...prev,
-          scatter: prev.scatter.map((p) => {
-            let z = p.z + (Math.random() - 0.5) * 0.06
-            z = Math.max(-3.4, Math.min(3.4, z))
-            return { z }
-          }),
-          pnl_a: prev.pnl_a + Math.round((Math.random() - 0.48) * 1800),
-        }))
-      }
-      if (!hasRealStrategyB.current) {
-        setStrategyState((prev) => ({
-          ...prev,
-          pnl_b: prev.pnl_b + Math.round((Math.random() - 0.45) * 2200),
-        }))
-      }
-    }, 1000)
+    const load = () =>
+      fetch('http://localhost:8765/api/portfolio/last_session_pnl')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: LastSessionPnl | null) => setLastPnl(data))
+        .catch(() => setLastPnl(null))
+    load()
+    const id = setInterval(load, 5 * 60 * 1000)
     return () => clearInterval(id)
-  }, [])
-
-  // 2.3s tick: append log line to logState
-  useEffect(() => {
-    const id = setInterval(() => {
-      const pick = LOG_POOL[Math.floor(Math.random() * LOG_POOL.length)]
-      setLogState((prev) => {
-        const logs = [...prev.logs, { id: LID.current++, t: nowStr(), level: pick[0], msg: pick[1] }]
-        if (logs.length > 60) logs.shift()
-        return { logs }
-      })
-    }, 2300)
-    return () => clearInterval(id)
-  }, [])
+  }, [lastStrategyBState])
 
   // Fetch research brief thesis status on mount and refresh every 5 minutes
   useEffect(() => {
@@ -397,19 +334,12 @@ export default function App() {
     return () => clearInterval(id)
   }, [])
 
-  function toggleStatus() {
-    setMiscState((prev) => {
-      if (prev.killArmed) return prev
-      return { ...prev, systemStatus: prev.systemStatus === 'Live' ? 'Paper' : 'Live' }
-    })
-  }
-
   // The server holds the halt state; the screen only reflects it
   function applyHalt(halt: { armed: boolean; source: string; reason: string }) {
     setMiscState((prev) => ({
       ...prev,
       killArmed:      halt.armed,
-      systemStatus:   halt.armed ? 'Halted' : prev.systemStatus === 'Halted' ? 'Live' : prev.systemStatus,
+      systemStatus:   halt.armed ? 'Halted' : 'Paper',
       autoHalt:       halt.source === 'auto',
       autoHaltReason: halt.source === 'auto' ? halt.reason : '',
     }))
@@ -450,19 +380,37 @@ export default function App() {
         systemStatus={miscState.systemStatus}
         activeTab={activeTab}
         onTabChange={handleTabChange}
-        onToggleStatus={toggleStatus}
       />
 
       <div style={{ maxWidth: 1500, margin: '0 auto', padding: '22px 26px 60px', display: 'flex', flexDirection: 'column', gap: 18 }}>
 
+        {wsStatus !== 'connected' && (
+          <Banner tone="error" title="Backend offline">
+            Nothing on this screen is updating. Anything still shown is the last value received.
+          </Banner>
+        )}
+
+        {(t === 'Strategy C' || t === 'Strategy E' || t === 'Portfolio') && (
+          <Banner tone="warn" title="Unverified results">
+            Strategy C, D and E figures may come from sample files or unaudited backtests. Do not act on them.
+          </Banner>
+        )}
+
+        {t === 'Strategy D' && (
+          <Banner tone="warn" title="Demo data">
+            The companies and figures on this tab are samples, not verified filings. Do not act on them.
+          </Banner>
+        )}
+
         {/* StatStrip: live-trading KPIs — only on tabs where they're meaningful */}
         {(t === 'Overview' || t === 'Strategy A' || t === 'Strategy B' || t === 'Portfolio' || t === 'Risk' || t === 'Strategy E') && (
           <StatStrip
-            pnl={tickState.pnl}
-            pnlPct={tickState.pnlPct}
+            pnl={lastPnl?.pnl ?? null}
+            pnlPct={lastPnl?.pct ?? null}
+            pnlAsOf={lastPnl?.as_of ?? null}
+            pnlMissing={lastPnl?.missing.length ?? 0}
             beta={tickState.beta}
             capital={strategyState.capital}
-            signals={tickState.signals}
             isLive={isLiveData}
             realised_pnl={strategyState.realised_pnl}
             unrealised_pnl={strategyState.unrealised_pnl}
@@ -624,7 +572,7 @@ export default function App() {
 
         {/* Pipeline monitor: Overview + Backtests + Risk */}
         {(t === 'Overview' || t === 'Backtests' || t === 'Risk') && (
-          <PipelineMonitor stages={tickState.stages} runId={miscState.runId} />
+          <PipelineMonitor stages={tickState.stages} />
         )}
 
         {/* Risk tab */}
@@ -649,7 +597,7 @@ export default function App() {
           <LiveLogStream logs={logState.logs} />
         )}
 
-        <Footer clock={clock} uptimeSec={tickState.uptimeSec} />
+        <Footer clock={clock} uptimeSec={Math.floor((Date.now() - STARTED_AT) / 1000)} />
       </div>
       <StockIntelPanel open={stockIntelOpen} initialSymbol={selectedStockSymbol} onClose={() => setStockIntelOpen(false)} />
     </div>

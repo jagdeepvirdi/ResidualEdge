@@ -2,11 +2,12 @@ import type React from 'react'
 import { C, FONT, RADIUS } from '../theme'
 
 interface StatStripProps {
-  pnl: number          // today's intraday P&L ₹
-  pnlPct: number       // today's %
-  beta: number
-  capital: number
-  signals: number
+  pnl: number | null       // last stored session, ₹
+  pnlPct: number | null
+  pnlAsOf: string | null
+  pnlMissing?: number
+  beta: number | null
+  capital: number | null
   isLive?: boolean
   realised_pnl?: number | null
   unrealised_pnl?: number | null
@@ -64,38 +65,32 @@ function PnlValue({ n, dim }: { n: number | null | undefined; dim?: string }) {
   )
 }
 
-export function StatStrip({ pnl, pnlPct, beta, capital, signals, isLive = false, realised_pnl, unrealised_pnl, nifty_level, nifty_change_pct }: StatStripProps) {
-  const pnlColor    = pnl >= 0 ? '#34d27b' : '#ff6b6b'
-  const betaNeedle  = (((beta + 0.20) / 0.40) * 100).toFixed(1) + '%'
-  const signalsRate = (signals / 4.2).toFixed(1) + '/hr'
-
-  const badgeLabel = isLive ? 'LIVE' : 'MOCK DATA'
-  const badgeStyle: React.CSSProperties = isLive
-    ? { background: 'rgba(52,210,123,0.12)', color: '#34d27b', border: '1px solid rgba(52,210,123,0.28)' }
-    : { background: 'rgba(247,199,90,0.12)', color: C.gold,   border: `1px solid rgba(247,199,90,0.28)` }
+export function StatStrip({ pnl, pnlPct, pnlAsOf, pnlMissing = 0, beta, capital, isLive = false, realised_pnl, unrealised_pnl, nifty_level, nifty_change_pct }: StatStripProps) {
+  const betaNeedle  = beta == null ? null : (((beta + 0.20) / 0.40) * 100).toFixed(1) + '%'
 
   return (
     <div style={{ position: 'relative' }}>
-      <div style={{
-        position: 'absolute', top: -2, right: 0, zIndex: 1,
-        ...badgeStyle,
-        borderRadius: 5, padding: '3px 9px',
-        fontSize: 9.5, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase',
-        fontFamily: FONT.mono,
-      }}>
-        {badgeLabel}
-      </div>
-      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 12 }}>
+      {!isLive && (
+        <div style={{
+          position: 'absolute', top: -2, right: 0, zIndex: 1,
+          background: 'rgba(247,199,90,0.12)', color: C.gold, border: '1px solid rgba(247,199,90,0.28)',
+          borderRadius: 5, padding: '3px 9px',
+          fontSize: 9.5, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase',
+          fontFamily: FONT.mono,
+        }}>
+          NO DATA
+        </div>
+      )}
+      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 12 }}>
 
-        {/* Today's P&L */}
+        {/* Last stored session's P&L on real holdings */}
         <StatCard>
-          <CardLabel label="Today's P&L" />
-          <div style={{ ...goldNumStyle, color: pnlColor, backgroundImage: 'none', WebkitTextFillColor: pnlColor }}>{signedInr(pnl)}</div>
-          <div style={{ marginTop: 5, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: pnlColor, fontVariantNumeric: 'tabular-nums' }}>
-              {(pnlPct >= 0 ? '+' : '') + pnlPct.toFixed(2)}%
-            </span>
-            <span style={{ fontSize: 10, color: C.textVeryFaint }}>intraday</span>
+          <CardLabel label="Last Session P&L" />
+          <PnlValue n={pnl} dim="no data" />
+          <div style={{ marginTop: 5, fontSize: 10, color: C.textVeryFaint }}>
+            {pnl == null
+              ? 'needs imported holdings and prices'
+              : `${pnlPct != null ? `${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}% · ` : ''}close of ${pnlAsOf}${pnlMissing ? ` · ${pnlMissing} not priced` : ''}`}
           </div>
         </StatCard>
 
@@ -117,31 +112,21 @@ export function StatStrip({ pnl, pnlPct, beta, capital, signals, isLive = false,
         <StatCard>
           <CardLabel label="Strat A Residual β" />
           <div style={{ marginTop: 10, display: 'flex', alignItems: 'baseline', gap: 8 }}>
-            <div style={goldNumStyle}>{(beta >= 0 ? '+' : '') + beta.toFixed(2)}</div>
+            <div style={goldNumStyle}>{beta == null ? '—' : (beta >= 0 ? '+' : '') + beta.toFixed(2)}</div>
             <span style={{ fontSize: 10, color: C.textVeryFaint, fontFamily: FONT.mono }}>target ±0.15</span>
           </div>
           <div style={{ marginTop: 11, height: 7, borderRadius: 6, background: C.bgInset, position: 'relative', border: `1px solid rgba(255,255,255,0.06)`, overflow: 'hidden' }}>
             <div style={{ position: 'absolute', top: 0, bottom: 0, left: '12.5%', right: '12.5%', background: 'rgba(52,210,123,0.16)', borderLeft: '1px solid rgba(52,210,123,0.45)', borderRight: '1px solid rgba(52,210,123,0.45)' }} />
-            <div style={{ position: 'absolute', top: -2, width: 3, height: 11, borderRadius: 2, background: '#fff', boxShadow: '0 0 6px rgba(255,255,255,0.6)', left: betaNeedle, transition: 'left 0.6s ease' }} />
+            {betaNeedle != null && <div style={{ position: 'absolute', top: -2, width: 3, height: 11, borderRadius: 2, background: '#fff', boxShadow: '0 0 6px rgba(255,255,255,0.6)', left: betaNeedle, transition: 'left 0.6s ease' }} />}
           </div>
         </StatCard>
 
         {/* Strategy B capital */}
         <StatCard>
           <CardLabel label="Strat B Live Capital" />
-          <div style={goldNumStyle}>{'₹' + (capital / 100000).toFixed(1) + 'L'}</div>
+          <div style={goldNumStyle}>{capital == null ? '—' : '₹' + (capital / 100000).toFixed(1) + 'L'}</div>
           <div style={{ marginTop: 5 }}>
             <span style={{ fontSize: 10, color: C.textVeryFaint }}>live capital deployed · CNC delivery</span>
-          </div>
-        </StatCard>
-
-        {/* Signals */}
-        <StatCard>
-          <CardLabel label="Signals Generated" />
-          <div style={goldNumStyle}>{signals}</div>
-          <div style={{ marginTop: 5, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: C.textSub, fontVariantNumeric: 'tabular-nums' }}>{signalsRate}</span>
-            <span style={{ fontSize: 10, color: C.textVeryFaint }}>since 09:15 IST open</span>
           </div>
         </StatCard>
 

@@ -104,18 +104,19 @@ function EquityCurveChart({ history }: { history: NavPoint[] }) {
 
 interface Props {
   holdings: Holding[]
-  capital: number
+  capital: number | null
   unrealised_pnl?: number | null
-  pnl_a: number
-  pnl_b: number
+  pnl_a: number | null
+  pnl_b: number | null
   n_outliers: number
   n_symbols: number
-  beta: number
+  beta: number | null
   strategyEState: StrategyEState | null
   logs: LogEntry[]
 }
 
-function fmtInr(n: number): string {
+function fmtInr(n: number | null): string {
+  if (n == null) return '—'
   if (n === 0) return '₹0'
   const abs = Math.abs(n)
   const sign = n < 0 ? '−' : '+'
@@ -124,7 +125,8 @@ function fmtInr(n: number): string {
   return `${sign}₹${abs.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 }
 
-function fmtInrAbs(n: number): string {
+function fmtInrAbs(n: number | null): string {
+  if (n == null) return '—'
   const abs = Math.abs(n)
   if (abs >= 1e7) return `₹${(abs / 1e7).toFixed(2)} Cr`
   if (abs >= 1e5) return `₹${(abs / 1e5).toFixed(2)} L`
@@ -252,7 +254,7 @@ export function PortfolioPanel({
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: 10, color: C.textFaint, textTransform: 'uppercase', letterSpacing: '0.07em' }}>Unrealised P&L (B)</div>
             <div style={{ fontSize: 20, fontWeight: 800, fontFamily: FONT.mono, color: (unrealised_pnl ?? 0) >= 0 ? C.green : C.red }}>
-              {fmtInr(unrealised_pnl ?? 0)}
+              {fmtInr(unrealised_pnl ?? null)}
             </div>
           </div>
           <div style={{ textAlign: 'right', borderLeft: `1px solid ${C.border}`, paddingLeft: 24 }}>
@@ -285,9 +287,9 @@ export function PortfolioPanel({
             capitalValue="₹0 (paper)"
             pnlLabel="Paper P&L"
             pnlValue={fmtInr(pnl_a)}
-            pnlColor={pnl_a >= 0 ? C.green : C.red}
+            pnlColor={(pnl_a ?? 0) >= 0 ? C.green : C.red}
             meta={[
-              `β = ${beta.toFixed(3)} (target ±0.15)`,
+              `β = ${beta == null ? '—' : beta.toFixed(3)} (target ±0.15)`,
               `${n_outliers} outlier signals`,
               `${n_symbols} stock universe`,
             ]}
@@ -300,7 +302,7 @@ export function PortfolioPanel({
             capitalValue={fmtInrAbs(capital)}
             pnlLabel="Unrealised P&L"
             pnlValue={fmtInr(unrealised_pnl ?? pnl_b)}
-            pnlColor={(unrealised_pnl ?? pnl_b) >= 0 ? C.green : C.red}
+            pnlColor={(unrealised_pnl ?? pnl_b ?? 0) >= 0 ? C.green : C.red}
             meta={[
               `${holdings.length} holdings`,
               'Elastic-Net dividend scoring',
@@ -383,7 +385,7 @@ export function PortfolioPanel({
           }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: C.textHigh }}>Holdings ({holdings.length})</span>
             <span style={{ fontSize: 11, color: C.textFaint, fontFamily: FONT.mono }}>
-              Deployed: {fmtInrAbs(totalStratBValue)}
+              {holdings.length > 0 && `Deployed: ${fmtInrAbs(totalStratBValue)}`}
             </span>
           </div>
           {holdings.length === 0 ? (
