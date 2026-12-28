@@ -39,6 +39,13 @@ class PairSignal:
     spread_mean: float
     spread_std: float
     z_history: list[float] | None = None  # last _Z_HIST rolling z-scores, oldest first
+    # Pair metadata from frozen config — moved here so frontend doesn't need a static map
+    half_life: float = 0.0
+    oos_sharpe: float = 0.0
+    is_psu: bool = False
+    entry_z: float = 2.0
+    exit_z: float = 0.5
+    stop_z: float = 3.5
 
 
 def _load_recent_prices(symbol: str, days: int) -> tuple[list, list[float]]:
@@ -170,6 +177,12 @@ def compute_signals(pairs: list) -> list[PairSignal]:
                 spread_mean=round(spread_mean, 4),
                 spread_std=round(spread_std, 4),
                 z_history=zh,
+                half_life=pair.half_life,
+                oos_sharpe=pair.oos_sharpe,
+                is_psu=getattr(pair, "is_psu", False),
+                entry_z=pair.entry_z,
+                exit_z=pair.exit_z,
+                stop_z=pair.stop_z,
             )
         )
 

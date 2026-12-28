@@ -1123,6 +1123,89 @@ None — gate test requires price data in DB to produce meaningful results.
 
 ---
 
+## 2026-06-22 — Priority 12-E: Strategy Panels, Risk & Macro Improvements
+
+### What changed
+
+**`frontend/src/components/UniversePanel.tsx`**
+- Removed unused `PCT_COLS` and `RATIO_COLS` const declarations (TS6133 fix).
+
+**`frontend/src/components/StrategyCPanel.tsx`**
+- Fixed `buildStory()` signal map to canonical lowercase enum only (`vwap_pullback`, `ema_crossover`, `orb`, `range_fade`) — ACTION-033.
+- Added `useMemo` import; added `StratCAnalytics` interface.
+- Added three inline analytics components: `HourlyWinRateChart` (bar chart, 9h–15h), `MonthlyWinRateHeatmap` (colour-coded chips), `DailyPnlHeatmap` (14×14 day grid) — ACTIONs 030/031/032.
+- `loadData()` now parallel-fetches `/strategy_c/analytics` in addition to `/strategy_c/latest` and `/strategy_c/trials`.
+- Added `analyticsData` state; three chart components rendered in a 3-column grid at the bottom of the panel with graceful "Run sweep to generate" placeholders when data is absent.
+
+**`backend/scheduler.py`**
+- Added `job_fm_gate_check()` cron at Sun 20:05 IST calling `strategy_e.fm_backtest_gate.run_gate()` — ACTION-040.
+- `_run_and_broadcast_gatekeeper()` now computes sector concentration via `check_sector_concentration()` from `risk.gatekeeper` and passes it to `publish_gatekeeper_state()` — ACTION-038.
+
+**`backend/risk/gatekeeper.py`**
+- Added `check_sector_concentration(holdings, max_sector_pct=30.0)` — returns `list[{sector, pct, breached}]` sorted by pct desc — ACTION-038.
+
+**`backend/publisher.py`**
+- `publish_gatekeeper_state()`: added `sector_concentration: list[dict] | None = None` param; appended to SSE payload.
+
+**`backend/sse_server.py`**
+- `SectorConcentrationRow` Pydantic model added; `GatekeeperState` extended with `sector_concentration: list[SectorConcentrationRow] = []`.
+- `GET /api/strategy_e/history` — reads `data/signals/strategy_e_outcomes.json`, computes win_rate — ACTION-024.
+- `GET /api/market/nifty` — queries `adjusted_prices WHERE symbol='NIFTY50'` for index level + change% — ACTION-036.
+- `GET /macro/market_context` — returns FII/DII net flows + USD/INR + Brent from DB — ACTIONs 026/027.
+- `GET /strategy_c/analytics` — reads `data/strategy_c/trade_analytics.json`, returns hourly/monthly/daily breakdown — ACTIONs 030/031/032.
+
+**`frontend/src/types.ts`**
+- `Holding`: added `buy_date?`, `week52_high?`, `week52_low?`.
+- `VolRow`: added `vol_history?: number[]`.
+- Added `SectorConcentrationRow` interface; `GatekeeperState` extended with `sector_concentration?`.
+- `AppState`: added `nifty_level?`, `nifty_change_pct?`.
+
+**`frontend/src/components/StrategyBPanel.tsx`**
+- Added `taxStatus(buyDate)` helper and `TaxChip` component (LTCG/STCG) — ACTION-034.
+- Added `Week52Bar` progress bar showing price position in 52W range — ACTION-035.
+- `nextRebalanceDate()` computes next "last Friday of month" at 16:30 IST; HoldingsTable header chip is now dynamic — ACTION-025.
+
+**`frontend/src/components/RiskGatekeeper.tsx`**
+- `VolSparkline` SVG component renders 30-day vol history with threshold line — ACTION-037.
+- "30d Trend" column added to VolTable; VolSparkline shown per row.
+- Sector concentration breach warning banner rendered above VolTable when any sector > 30% — ACTION-038.
+
+**`frontend/src/components/StatStrip.tsx`**
+- Grid expanded to 7 columns; "Nifty 50" card added showing live level + day change% — ACTION-036.
+
+**`frontend/src/components/MacroPanel.tsx`**
+- `MarketContextStrip` component added (FII 5d / DII 5d / USD/INR / Brent in 4-column grid); fetches `/macro/market_context` — ACTIONs 026/027.
+
+**`frontend/src/components/StrategyEPanel.tsx`**
+- `ClosedPositionHistory` component fetches `/api/strategy_e/history`; shows win rate + table of closed trades — ACTION-024.
+
+**`frontend/src/App.tsx`**
+- `StrategyState` extended with `nifty_level?`, `nifty_change_pct?`; `MiscState` extended with `sectorConcentration?`.
+- `useEffect` fetches `/api/market/nifty` every 5 min; gatekeeper SSE handler extracts `sector_concentration`; both passed to `StatStrip` / `RiskGatekeeper`.
+
+### What works right now
+- TypeScript: 0 errors (confirmed `npx tsc --noEmit`).
+- Strategy C panel now shows hourly win rate bars, monthly heatmap chips, and daily P&L heat squares — all with graceful empty state.
+- StrategyB: LTCG/STCG chip per holding; 52W range bar under P&L; next rebalance date is dynamic.
+- RiskGatekeeper: vol sparkline per row + sector breach warning banner.
+- StatStrip: 7th "Nifty 50" card live.
+- MacroPanel: FII/DII + USD/INR + Brent market context strip.
+- StrategyE: closed position history table with win rate.
+
+### What's next
+Remaining 12-E items not yet implemented:
+- ACTION-020: Populate Brahma-AI leaderboard from real pipeline data
+- ACTION-021: Commissioned MW vs announced MW — `capacity_mw_commissioned` extraction
+- ACTION-022: QoQ Infrastructure Score sparkline per stock
+- ACTION-023: Strategy A 6×6 pair-leg correlation matrix
+- ACTION-028: Telegram webhook alerts for Strategy D
+- ACTION-029: Extend Research brief calibration to 30-day and 90-day lookback
+
+### Blockers
+None. All completed items: TypeScript 0 errors.
+
+---
+
 ## 2026-06-21 — Priority 9-C: Polish & Wiring
 
 ### What changed

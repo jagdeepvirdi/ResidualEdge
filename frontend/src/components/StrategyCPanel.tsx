@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { ContextStrip } from './ContextStrip'
 
@@ -58,12 +58,125 @@ interface PipelineStatus {
   timestamp: string
 }
 
+interface StratCAnalytics {
+  hourly_win_rates: Record<string, number> | null
+  monthly_win_rates: Record<string, number> | null
+  daily_pnl: Record<string, number> | null
+  best_signal: string | null
+  message?: string
+}
+
+// ---- Time-of-day bar chart (ACTION-030) ------------------------------------
+
+function HourlyWinRateChart({ data }: { data: Record<string, number> | null }) {
+  const HOURS = Array.from({ length: 7 }, (_, i) => String(9 + i)) // 9–15
+  const bars = useMemo(() => {
+    if (!data) return null
+    return HOURS.map(h => ({ hour: h, rate: data[h] ?? null }))
+  }, [data])
+
+  if (!bars) return (
+    <div style={{ height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.textVeryFaint, fontSize: 11, fontStyle: 'italic' }}>
+      Run a backtest sweep to generate hourly analytics
+    </div>
+  )
+
+  const maxRate = Math.max(0.01, ...bars.map(b => b.rate ?? 0))
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 80, padding: '0 4px' }}>
+      {bars.map(b => {
+        const rate = b.rate ?? 0
+        const h = rate > 0 ? (rate / Math.max(0.6, maxRate)) * 72 : 4
+        const color = rate >= 0.55 ? C.green : rate >= 0.45 ? C.yellow : C.red
+        return (
+          <div key={b.hour} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, gap: 3 }}>
+            <span style={{ fontFamily: FONT.mono, fontSize: 9, color: b.rate != null ? color : C.textVeryFaint }}>
+              {b.rate != null ? (b.rate * 100).toFixed(0) + '%' : '—'}
+            </span>
+            <div style={{ width: '100%', height: h, background: b.rate != null ? color : 'rgba(255,255,255,0.06)', borderRadius: '2px 2px 0 0', opacity: 0.75, minHeight: 4 }} />
+            <span style={{ fontSize: 9, color: C.textVeryFaint, fontFamily: FONT.mono }}>{b.hour}h</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ---- Monthly win rate heatmap (ACTION-031) ----------------------------------
+
+function MonthlyWinRateHeatmap({ data }: { data: Record<string, number> | null }) {
+  if (!data || Object.keys(data).length === 0) return (
+    <div style={{ height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.textVeryFaint, fontSize: 11, fontStyle: 'italic' }}>
+      Run a backtest sweep to generate monthly analytics
+    </div>
+  )
+
+  const months = Object.entries(data).sort((a, b) => a[0].localeCompare(b[0]))
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+      {months.map(([month, rate]) => {
+        const color = rate >= 0.55 ? 'rgba(52,210,123,0.75)' : rate >= 0.45 ? 'rgba(247,199,90,0.70)' : 'rgba(255,107,107,0.70)'
+        const label = month.slice(0, 7) // YYYY-MM
+        return (
+          <div
+            key={month}
+            title={`${label}: ${(rate * 100).toFixed(1)}% win rate`}
+            style={{
+              background: color, borderRadius: 3, padding: '4px 8px',
+              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
+            }}
+          >
+            <span style={{ fontSize: 9, color: 'rgba(0,0,0,0.7)', fontWeight: 700, fontFamily: FONT.mono }}>
+              {label.slice(5)}
+            </span>
+            <span style={{ fontSize: 10, color: 'rgba(0,0,0,0.85)', fontWeight: 700, fontFamily: FONT.mono }}>
+              {(rate * 100).toFixed(0)}%
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ---- Daily net P&L heatmap calendar (ACTION-032) ---------------------------
+
+function DailyPnlHeatmap({ data }: { data: Record<string, number> | null }) {
+  if (!data || Object.keys(data).length === 0) return (
+    <div style={{ height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.textVeryFaint, fontSize: 11, fontStyle: 'italic' }}>
+      Run a backtest sweep to generate daily P&L data
+    </div>
+  )
+
+  const entries = Object.entries(data).sort((a, b) => a[0].localeCompare(b[0]))
+  const maxAbs = Math.max(1, ...entries.map(([, v]) => Math.abs(v)))
+
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+      {entries.map(([date, pnl]) => {
+        const intensity = Math.min(0.9, Math.abs(pnl) / maxAbs)
+        const bg = pnl >= 0
+          ? `rgba(52,210,123,${0.15 + intensity * 0.65})`
+          : `rgba(255,107,107,${0.15 + intensity * 0.65})`
+        return (
+          <div
+            key={date}
+            title={`${date}: ${pnl >= 0 ? '+' : ''}₹${Math.round(pnl).toLocaleString('en-IN')}`}
+            style={{ width: 14, height: 14, borderRadius: 2, background: bg, cursor: 'default' }}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
 export function StrategyCPanel() {
   const [latestData, setLatestData] = useState<SweepLatest | null>(null)
   const [trials, setTrials] = useState<Trial[]>([])
   const [running, setRunning] = useState<boolean>(false)
   const [loading, setLoading] = useState<boolean>(true)
-  
+  const [analytics, setAnalytics] = useState<StratCAnalytics | null>(null)
+
   // Pipeline status for Strategy C
   const [cStages, setCStages] = useState<Record<string, PipelineStatus>>({
     'Watchlist Load': { stage: 'Watchlist Load', status: 'idle', message: 'Waiting to start...', rows_processed: 0, timestamp: '—' },
@@ -76,17 +189,14 @@ export function StrategyCPanel() {
 
   const loadData = async () => {
     try {
-      const res = await fetch('http://localhost:8765/strategy_c/latest')
-      if (res.ok) {
-        const d = await res.json()
-        setLatestData(d)
-      }
-      
-      const res2 = await fetch('http://localhost:8765/strategy_c/trials')
-      if (res2.ok) {
-        const t = await res2.json()
-        setTrials(t)
-      }
+      const [r1, r2, r3] = await Promise.allSettled([
+        fetch('http://localhost:8765/strategy_c/latest'),
+        fetch('http://localhost:8765/strategy_c/trials'),
+        fetch('http://localhost:8765/strategy_c/analytics'),
+      ])
+      if (r1.status === 'fulfilled' && r1.value.ok) setLatestData(await r1.value.json())
+      if (r2.status === 'fulfilled' && r2.value.ok) setTrials(await r2.value.json())
+      if (r3.status === 'fulfilled' && r3.value.ok) setAnalytics(await r3.value.json())
     } catch (err) {
       console.error(err)
     } finally {
@@ -96,7 +206,7 @@ export function StrategyCPanel() {
 
   useEffect(() => {
     loadData()
-    
+
     // Subscribe to SSE updates for progress metrics
     const es = new EventSource('http://localhost:8765/events')
     es.onmessage = (e) => {
@@ -113,7 +223,7 @@ export function StrategyCPanel() {
               timestamp: ev.timestamp || new Date().toLocaleTimeString()
             }
           }))
-          
+
           if (ev.stage === 'Report Ready' && ev.status === 'done') {
             setRunning(false)
             loadData() // Reload trials when done
@@ -129,7 +239,7 @@ export function StrategyCPanel() {
   const triggerSweep = async () => {
     if (running) return
     setRunning(true)
-    
+
     // Reset stages to running/idle
     const reset = { ...cStages }
     Object.keys(reset).forEach(k => {
@@ -182,11 +292,12 @@ export function StrategyCPanel() {
   const trialsCount = latestData?.trials_count ?? trials.length
 
   const buildStory = (t: Trial): string => {
+    // Canonical lowercase signal names emitted by backtest_engine.py
     const signalMap: Record<string, string> = {
-      'VWAP': 'VWAP pullback', 'VWAP_PULLBACK': 'VWAP pullback',
-      'EMA': 'EMA crossover', 'EMA_CROSSOVER': 'EMA crossover',
-      'ORB': 'ORB breakout', 'OPENING_RANGE': 'ORB breakout',
-      'range_fade': 'Range fade', 'RANGE_FADE': 'Range fade',
+      'vwap_pullback': 'VWAP pullback',
+      'ema_crossover': 'EMA crossover',
+      'orb':           'ORB breakout',
+      'range_fade':    'Range fade',
     }
     const sig = signalMap[t.entry_signal] ?? t.entry_signal
     return `${sig} · ${t.stop_atr_mult.toFixed(1)}× ATR stop · ${t.test_win_days_pct.toFixed(0)}% win (test) · ${t.cost_drag_pct.toFixed(0)}% drag`
@@ -279,7 +390,7 @@ export function StrategyCPanel() {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1.6fr', gap: 18, alignItems: 'start' }}>
-        
+
         {/* Left Column: Leaderboard */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -375,7 +486,7 @@ export function StrategyCPanel() {
           <h3 style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textHigh, margin: 0 }}>
             Best Configuration Report
           </h3>
-          
+
           {best && best.total_trades > 0 ? (
             <div style={{
               background: C.bgInset,
@@ -386,7 +497,7 @@ export function StrategyCPanel() {
               flexDirection: 'column',
               gap: 16
             }}>
-              
+
               {/* Header card with robustness category label */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${C.border}`, paddingBottom: 12 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -515,6 +626,42 @@ export function StrategyCPanel() {
             </div>
           )}
 
+        </div>
+
+      </div>
+
+      {/* ---- Trade Analytics (ACTION-030, 031, 032) ---- */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 18 }}>
+
+        {/* Time-of-day win rate (ACTION-030) */}
+        <div style={{ background: C.bgCard, border: `1px solid ${C.border}`, borderRadius: RADIUS.md, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textHigh }}>
+              Time-of-Day Win Rate
+            </span>
+            {analytics?.best_signal && (
+              <span style={{ fontSize: 9, fontFamily: FONT.mono, color: C.goldLight, background: 'rgba(240,180,41,0.08)', padding: '2px 6px', borderRadius: 3 }}>
+                {analytics.best_signal}
+              </span>
+            )}
+          </div>
+          <HourlyWinRateChart data={analytics?.hourly_win_rates ?? null} />
+        </div>
+
+        {/* Monthly win rate heatmap (ACTION-031) */}
+        <div style={{ background: C.bgCard, border: `1px solid ${C.border}`, borderRadius: RADIUS.md, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textHigh }}>
+            Monthly Win Rate
+          </span>
+          <MonthlyWinRateHeatmap data={analytics?.monthly_win_rates ?? null} />
+        </div>
+
+        {/* Daily net P&L heatmap (ACTION-032) */}
+        <div style={{ background: C.bgCard, border: `1px solid ${C.border}`, borderRadius: RADIUS.md, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textHigh }}>
+            Daily Net P&L
+          </span>
+          <DailyPnlHeatmap data={analytics?.daily_pnl ?? null} />
         </div>
 
       </div>

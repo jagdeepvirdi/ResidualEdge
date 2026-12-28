@@ -45,6 +45,18 @@ export const MOCK_BACKTEST: BacktestState = {
   computed_at: new Date().toISOString(),
 }
 
+function buildPairZHistory(targetZ: number): number[] {
+  const hist: number[] = []
+  let z = (Math.random() * 2 - 1) * 1.2
+  for (let i = 0; i < 29; i++) {
+    z += (Math.random() - 0.5) * 0.35
+    z = Math.max(-3.4, Math.min(3.4, z))
+    hist.push(+z.toFixed(3))
+  }
+  hist.push(+targetZ.toFixed(3))
+  return hist
+}
+
 function buildScatter(): ScatterPoint[] {
   const pts: ScatterPoint[] = []
   for (let i = 0; i < 72; i++) {
@@ -87,29 +99,29 @@ export const INITIAL_STATE: AppState = {
     { stage: 'Order Router',                status: 'idle',    timestamp: 'queued',   rows_processed: 0,       message: '' },
   ],
   pairs: [
-    { long: 'HDFCBANK',  short: 'ICICIBANK', z:  2.41, beta: -0.02, pnl:  128400 },
-    { long: 'TCS',       short: 'INFY',      z: -2.18, beta:  0.04, pnl:   96100 },
-    { long: 'MARUTI',    short: 'M&M',       z:  2.06, beta: -0.01, pnl:   54300 },
-    { long: 'SUNPHARMA', short: 'CIPLA',     z:  1.92, beta:  0.03, pnl:  -21800 },
-    { long: 'ULTRACEMCO',short: 'SHREECEM',  z: -1.74, beta: -0.05, pnl:   41200 },
-    { long: 'AXISBANK',  short: 'KOTAKBANK', z:  2.63, beta:  0.01, pnl:   73900 },
+    { long: 'HDFCBANK',  short: 'ICICIBANK', z:  2.41, beta: -0.02, pnl:  128400, z_history: buildPairZHistory( 2.41), stop_z: 3.5, holding_days: 12 },
+    { long: 'TCS',       short: 'INFY',      z: -2.18, beta:  0.04, pnl:   96100, z_history: buildPairZHistory(-2.18), stop_z: 3.5, holding_days:  8 },
+    { long: 'MARUTI',    short: 'M&M',       z:  2.06, beta: -0.01, pnl:   54300, z_history: buildPairZHistory( 2.06), stop_z: 3.5, holding_days: 21 },
+    { long: 'SUNPHARMA', short: 'CIPLA',     z:  1.92, beta:  0.03, pnl:  -21800, z_history: buildPairZHistory( 1.92), stop_z: 3.5, holding_days:  3 },
+    { long: 'ULTRACEMCO',short: 'SHREECEM',  z: -1.74, beta: -0.05, pnl:   41200, z_history: buildPairZHistory(-1.74), stop_z: 3.5, holding_days: 16 },
+    { long: 'AXISBANK',  short: 'KOTAKBANK', z:  2.63, beta:  0.01, pnl:   73900, z_history: buildPairZHistory( 2.63), stop_z: 3.5, holding_days:  5 },
   ],
   holdings: [
-    { tkr: 'RELIANCE',   score: 0.94, wt: 9.8, pnl:  184200, invested_rs:  125800, current_value_rs:  310000, qty: 43,  avg_buy_price: 2926.74, last_price: 2982.50, kelly_f: 0.1250 },
-    { tkr: 'HDFCBANK',   score: 0.91, wt: 9.1, pnl:  142800, invested_rs:  116700, current_value_rs:  259500, qty: 77,  avg_buy_price: 1515.58, last_price: 1665.00, kelly_f: 0.1250 },
-    { tkr: 'TCS',        score: 0.88, wt: 8.4, pnl:   98600, invested_rs:  107800, current_value_rs:  206400, qty: 27,  avg_buy_price: 3992.59, last_price: 4220.00, kelly_f: 0.1250 },
-    { tkr: 'ICICIBANK',  score: 0.85, wt: 7.9, pnl:  121400, invested_rs:  101400, current_value_rs:  222800, qty: 87,  avg_buy_price: 1165.52, last_price: 1380.00, kelly_f: 0.1250 },
-    { tkr: 'INFY',       score: 0.82, wt: 7.2, pnl:  -34200, invested_rs:   92400, current_value_rs:   58200, qty: 54,  avg_buy_price: 1711.11, last_price: 1635.00, kelly_f: 0.1250 },
-    { tkr: 'BHARTIARTL', score: 0.79, wt: 6.8, pnl:   76900, invested_rs:   87200, current_value_rs:  164100, qty: 62,  avg_buy_price: 1406.45, last_price: 1591.00, kelly_f: 0.1250 },
-    { tkr: 'ITC',        score: 0.77, wt: 6.3, pnl:   41100, invested_rs:   80800, current_value_rs:  121900, qty: 204, avg_buy_price:  396.08, last_price:  455.00, kelly_f: 0.1250 },
-    { tkr: 'LT',         score: 0.74, wt: 5.9, pnl:   58700, invested_rs:   75700, current_value_rs:  134400, qty: 20,  avg_buy_price: 3785.00, last_price: 4385.00, kelly_f: 0.1250 },
-    { tkr: 'SBIN',       score: 0.72, wt: 5.4, pnl:  -18400, invested_rs:   69300, current_value_rs:   50900, qty: 88,  avg_buy_price:  787.50, last_price:  769.00, kelly_f: 0.1250 },
-    { tkr: 'BAJFINANCE', score: 0.70, wt: 5.0, pnl:   93200, invested_rs:   64100, current_value_rs:  157300, qty: 9,   avg_buy_price: 7122.22, last_price: 7560.00, kelly_f: 0.1250 },
-    { tkr: 'ASIANPAINT', score: 0.68, wt: 4.6, pnl:   22800, invested_rs:   59000, current_value_rs:   81800, qty: 17,  avg_buy_price: 3470.59, last_price: 3556.00, kelly_f: 0.1250 },
-    { tkr: 'MARUTI',     score: 0.66, wt: 4.2, pnl:   37500, invested_rs:   53900, current_value_rs:   91400, qty: 6,   avg_buy_price: 8983.33, last_price: 9245.00, kelly_f: 0.1250 },
-    { tkr: 'TITAN',      score: 0.64, wt: 3.8, pnl:   49100, invested_rs:   48800, current_value_rs:   97900, qty: 12,  avg_buy_price: 4066.67, last_price: 4340.00, kelly_f: 0.1250 },
-    { tkr: 'SUNPHARMA',  score: 0.63, wt: 3.4, pnl:   14600, invested_rs:   43600, current_value_rs:   58200, qty: 29,  avg_buy_price: 1503.45, last_price: 1596.00, kelly_f: 0.1250 },
-    { tkr: 'NESTLEIND',  score: 0.61, wt: 3.0, pnl:   -9200, invested_rs:   38500, current_value_rs:   29300, qty: 13,  avg_buy_price: 2961.54, last_price: 2972.00, kelly_f: 0.1250 },
+    { tkr: 'RELIANCE',   score: 0.94, wt: 9.8, pnl:  184200, invested_rs:  125800, current_value_rs:  310000, qty: 43,  avg_buy_price: 2926.74, last_price: 2982.50, kelly_f: 0.1250, sector: 'Energy',      div_yield_ttm: 0.3, div_growth_3y:  5.2, payout_ratio:  12 },
+    { tkr: 'HDFCBANK',   score: 0.91, wt: 9.1, pnl:  142800, invested_rs:  116700, current_value_rs:  259500, qty: 77,  avg_buy_price: 1515.58, last_price: 1665.00, kelly_f: 0.1250, sector: 'Financials',  div_yield_ttm: 1.2, div_growth_3y:  8.4, payout_ratio:  18 },
+    { tkr: 'TCS',        score: 0.88, wt: 8.4, pnl:   98600, invested_rs:  107800, current_value_rs:  206400, qty: 27,  avg_buy_price: 3992.59, last_price: 4220.00, kelly_f: 0.1250, sector: 'IT',          div_yield_ttm: 3.8, div_growth_3y: 12.1, payout_ratio:  40 },
+    { tkr: 'ICICIBANK',  score: 0.85, wt: 7.9, pnl:  121400, invested_rs:  101400, current_value_rs:  222800, qty: 87,  avg_buy_price: 1165.52, last_price: 1380.00, kelly_f: 0.1250, sector: 'Financials',  div_yield_ttm: 0.8, div_growth_3y: 15.2, payout_ratio:  15 },
+    { tkr: 'INFY',       score: 0.82, wt: 7.2, pnl:  -34200, invested_rs:   92400, current_value_rs:   58200, qty: 54,  avg_buy_price: 1711.11, last_price: 1635.00, kelly_f: 0.1250, sector: 'IT',          div_yield_ttm: 2.9, div_growth_3y:  7.8, payout_ratio:  55 },
+    { tkr: 'BHARTIARTL', score: 0.79, wt: 6.8, pnl:   76900, invested_rs:   87200, current_value_rs:  164100, qty: 62,  avg_buy_price: 1406.45, last_price: 1591.00, kelly_f: 0.1250, sector: 'Telecom',     div_yield_ttm: 0.5, div_growth_3y: -2.1, payout_ratio:   8 },
+    { tkr: 'ITC',        score: 0.77, wt: 6.3, pnl:   41100, invested_rs:   80800, current_value_rs:  121900, qty: 204, avg_buy_price:  396.08, last_price:  455.00, kelly_f: 0.1250, sector: 'FMCG',        div_yield_ttm: 3.6, div_growth_3y:  9.4, payout_ratio:  82 },
+    { tkr: 'LT',         score: 0.74, wt: 5.9, pnl:   58700, invested_rs:   75700, current_value_rs:  134400, qty: 20,  avg_buy_price: 3785.00, last_price: 4385.00, kelly_f: 0.1250, sector: 'Industrials', div_yield_ttm: 1.1, div_growth_3y: 11.3, payout_ratio:  22 },
+    { tkr: 'SBIN',       score: 0.72, wt: 5.4, pnl:  -18400, invested_rs:   69300, current_value_rs:   50900, qty: 88,  avg_buy_price:  787.50, last_price:  769.00, kelly_f: 0.1250, sector: 'Financials',  div_yield_ttm: 2.1, div_growth_3y: 18.5, payout_ratio:  20 },
+    { tkr: 'BAJFINANCE', score: 0.70, wt: 5.0, pnl:   93200, invested_rs:   64100, current_value_rs:  157300, qty: 9,   avg_buy_price: 7122.22, last_price: 7560.00, kelly_f: 0.1250, sector: 'Financials',  div_yield_ttm: 0.2, div_growth_3y: 22.4, payout_ratio:   3 },
+    { tkr: 'ASIANPAINT', score: 0.68, wt: 4.6, pnl:   22800, invested_rs:   59000, current_value_rs:   81800, qty: 17,  avg_buy_price: 3470.59, last_price: 3556.00, kelly_f: 0.1250, sector: 'Materials',   div_yield_ttm: 1.5, div_growth_3y:  6.2, payout_ratio:  48 },
+    { tkr: 'MARUTI',     score: 0.66, wt: 4.2, pnl:   37500, invested_rs:   53900, current_value_rs:   91400, qty: 6,   avg_buy_price: 8983.33, last_price: 9245.00, kelly_f: 0.1250, sector: 'Auto',        div_yield_ttm: 0.9, div_growth_3y: 14.8, payout_ratio:  16 },
+    { tkr: 'TITAN',      score: 0.64, wt: 3.8, pnl:   49100, invested_rs:   48800, current_value_rs:   97900, qty: 12,  avg_buy_price: 4066.67, last_price: 4340.00, kelly_f: 0.1250, sector: 'Consumer',    div_yield_ttm: 0.4, div_growth_3y: 18.1, payout_ratio:  22 },
+    { tkr: 'SUNPHARMA',  score: 0.63, wt: 3.4, pnl:   14600, invested_rs:   43600, current_value_rs:   58200, qty: 29,  avg_buy_price: 1503.45, last_price: 1596.00, kelly_f: 0.1250, sector: 'Healthcare',  div_yield_ttm: 0.8, div_growth_3y:  3.4, payout_ratio:  18 },
+    { tkr: 'NESTLEIND',  score: 0.61, wt: 3.0, pnl:   -9200, invested_rs:   38500, current_value_rs:   29300, qty: 13,  avg_buy_price: 2961.54, last_price: 2972.00, kelly_f: 0.1250, sector: 'FMCG',        div_yield_ttm: 2.1, div_growth_3y:  8.2, payout_ratio:  75 },
   ],
   dividends: [
     { tkr: 'TCS',      ex: '12 Jun', amt:  18400, status: 'up' },

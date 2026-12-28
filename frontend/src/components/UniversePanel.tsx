@@ -46,9 +46,6 @@ interface StockFundamentals {
 type SortKey = keyof StockFundamentals
 type SortDir = 'asc' | 'desc'
 
-const PCT_COLS: SortKey[] = ['roe', 'net_margin', 'ebitda_margin', 'dividend_yield', 'fcf_yield', 'revenue_growth', 'eps_growth_5y', 'promoter_pct']
-const RATIO_COLS: SortKey[] = ['pe_ratio', 'price_to_book', 'de_ratio', 'beta_1y']
-
 function fmt(v: number | null, type: 'pct' | 'ratio' | 'cr' | 'price' | 'raw'): string {
   if (v === null || v === undefined) return '—'
   switch (type) {

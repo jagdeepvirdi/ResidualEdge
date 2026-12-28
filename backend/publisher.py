@@ -156,14 +156,16 @@ def publish_gatekeeper_state(
     var_95_1d: float = 0.0,
     auto_halt: bool = False,
     auto_halt_reason: str = "",
+    sector_concentration: list[dict] | None = None,
 ) -> None:
     """Serialize a list of GatekeeperResult and POST to /publish/gatekeeper.
 
     Args:
-        results:          List of GatekeeperResult objects.
-        var_95_1d:        1-day 95% portfolio VaR in ₹ (positive amount).
-        auto_halt:        True when intraday circuit breaker has fired.
-        auto_halt_reason: Human-readable reason string for the auto-halt.
+        results:               List of GatekeeperResult objects.
+        var_95_1d:             1-day 95% portfolio VaR in ₹ (positive amount).
+        auto_halt:             True when intraday circuit breaker has fired.
+        auto_halt_reason:      Human-readable reason string for the auto-halt.
+        sector_concentration:  list of {sector, pct, breached} dicts.
     """
     payload = {
         "rows": [
@@ -182,6 +184,7 @@ def publish_gatekeeper_state(
         "var_95_1d": round(var_95_1d, 2),
         "auto_halt": auto_halt,
         "auto_halt_reason": auto_halt_reason,
+        "sector_concentration": sector_concentration or [],
     }
     _fire_and_forget(f"{config.SSE_SERVER_URL}/publish/gatekeeper", payload)
 
@@ -199,6 +202,13 @@ def publish_strategy_e_state(snapshot: object) -> None:
                 "spread": round(s.spread, 4),
                 "spread_mean": round(s.spread_mean, 4),
                 "spread_std": round(s.spread_std, 4),
+                "z_history": getattr(s, "z_history", None) or [],
+                "half_life": getattr(s, "half_life", 0.0),
+                "oos_sharpe": getattr(s, "oos_sharpe", 0.0),
+                "is_psu": getattr(s, "is_psu", False),
+                "entry_z_threshold": getattr(s, "entry_z", 2.0),
+                "exit_z_threshold": getattr(s, "exit_z", 0.5),
+                "stop_z_threshold": getattr(s, "stop_z", 3.5),
             }
             for s in getattr(snapshot, "signals", [])
         ],

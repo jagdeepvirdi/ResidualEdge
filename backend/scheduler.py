@@ -166,6 +166,32 @@ def job_eod_pipeline() -> None:
         _try_publish_error("EOD Pipeline", exc)
 
 
+def job_fm_gate_check() -> None:
+    """Sun 20:00 IST — weekly FM gate re-evaluation alongside cointegration health check.
+    Runs the V0 vs V4 backtest gate and writes gate_result.json.
+    """
+    log.info("[SCHEDULER] job_fm_gate_check: starting")
+    try:
+        from strategy_e.fm_backtest_gate import run_gate
+
+        passed = run_gate()
+        log.info("[SCHEDULER] job_fm_gate_check: gate %s", "PASS" if passed else "FAIL")
+    except Exception as exc:
+        log.error("[SCHEDULER] job_fm_gate_check: FAILED — %s", exc)
+
+
+def job_portfolio_nav_snapshot() -> None:
+    """16:15 IST (Mon-Fri) — Record daily NAV snapshot for Strategy B equity curve."""
+    log.info("[SCHEDULER] job_portfolio_nav_snapshot: starting")
+    try:
+        from routes.portfolio import record_nav_snapshot
+
+        row = record_nav_snapshot()
+        log.info("[SCHEDULER] job_portfolio_nav_snapshot: done — %s", row)
+    except Exception as exc:
+        log.error("[SCHEDULER] job_portfolio_nav_snapshot: FAILED — %s", exc)
+
+
 def job_strategy_e_pipeline() -> None:
     """16:05 IST (daily) — Strategy E signal engine + paper tracker."""
     log.info("[SCHEDULER] job_strategy_e_pipeline: starting")
@@ -493,7 +519,11 @@ def _run_and_broadcast_gatekeeper() -> None:
     from pathlib import Path
 
     import config
-    from risk.gatekeeper import run_gatekeeper, compute_portfolio_var
+    from risk.gatekeeper import (
+        run_gatekeeper,
+        compute_portfolio_var,
+        check_sector_concentration,
+    )
     from publisher import publish_gatekeeper_state
 
     # Load holdings from the live holdings file so the gatekeeper checks real capital.
@@ -549,11 +579,22 @@ def _run_and_broadcast_gatekeeper() -> None:
         except Exception:
             pass
 
+    # Sector concentration check (ACTION-038)
+    sector_conc: list[dict] = []
+    if holdings:
+        try:
+            sector_conc = check_sector_concentration(holdings)
+        except Exception as exc:
+            log.warning(
+                "_run_and_broadcast_gatekeeper: sector concentration failed — %s", exc
+            )
+
     publish_gatekeeper_state(
         results,
         var_95_1d=var_95_1d,
         auto_halt=auto_halt,
         auto_halt_reason=auto_halt_reason,
+        sector_concentration=sector_conc,
     )
 
 
@@ -718,6 +759,14 @@ def start_scheduler() -> BackgroundScheduler:
         misfire_grace_time=1800,
     )
     _scheduler.add_job(
+        job_portfolio_nav_snapshot,
+        CronTrigger(day_of_week="mon-fri", hour=16, minute=15, timezone=_IST),
+        id="portfolio_nav_snapshot",
+        name="Portfolio NAV snapshot: daily Strategy B equity curve datapoint",
+        replace_existing=True,
+        misfire_grace_time=1800,
+    )
+    _scheduler.add_job(
         job_brahma_pipeline,
         CronTrigger(hour=18, minute=0, timezone=_IST),
         id="brahma_pipeline",
@@ -733,6 +782,14 @@ def start_scheduler() -> BackgroundScheduler:
         replace_existing=True,
         misfire_grace_time=3600,
     )
+    _scheduler.add_job(
+        job_fm_gate_check,
+        CronTrigger(day_of_week="sun", hour=20, minute=5, timezone=_IST),
+        id="fm_gate_check",
+        name="Weekly FM gate: V0 vs V4 backtest gate re-evaluation",
+        replace_existing=True,
+        misfire_grace_time=3600,
+    )
 
     _scheduler.add_listener(_job_listener, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
     _scheduler.start()
@@ -742,8 +799,8 @@ def start_scheduler() -> BackgroundScheduler:
         "intraday_circuit_breaker@09:00-15:30/30min (Mon-Fri), "
         "eod_pipeline@16:00, strategy_b_rebalance@16:30 (last Fri of month), "
         "macro_pipeline@16:02, strategy_e_pipeline@16:05, "
-        "conviction_pipeline@16:10, brahma_pipeline@18:00, "
-        "coint_health_check@Sun20:00 (all IST)"
+        "conviction_pipeline@16:10, portfolio_nav_snapshot@16:15 (Mon-Fri), "
+        "brahma_pipeline@18:00, coint_health_check@Sun20:00 (all IST)"
     )
     return _scheduler
 

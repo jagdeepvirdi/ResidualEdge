@@ -2,6 +2,80 @@ import { useState, useEffect } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { PanelHeader } from './PanelHeader'
 
+// ---- Market Context (FII/DII, USD/INR, Brent) --------------------------------
+
+interface FlowDay { date: string; fii_net_cr: number; dii_net_cr: number }
+interface MarketContext {
+  fii_net_5d: number | null
+  dii_net_5d: number | null
+  fii_flow_series: FlowDay[]
+  usdinr: number | null
+  usdinr_change_pct: number | null
+  brent_usd: number | null
+  brent_change_pct: number | null
+}
+
+function fmtCr(n: number | null) {
+  if (n == null) return '—'
+  const sign = n >= 0 ? '+' : ''
+  return `${sign}₹${Math.abs(n) >= 1000 ? (n / 1000).toFixed(1) + 'k' : Math.round(n)} Cr`
+}
+
+function MarketContextStrip({ ctx }: { ctx: MarketContext | null }) {
+  if (!ctx) return null
+  const fiiColor = (ctx.fii_net_5d ?? 0) >= 0 ? C.green : C.red
+  const diiColor = (ctx.dii_net_5d ?? 0) >= 0 ? C.green : C.red
+  const inrColor = (ctx.usdinr_change_pct ?? 0) <= 0 ? C.green : C.red  // INR stronger = good for market
+  const brentColor = (ctx.brent_change_pct ?? 0) >= 0 ? C.red : C.green  // Oil up = cost pressure = bad
+
+  return (
+    <div style={{ padding: '10px 16px', borderBottom: `1px solid ${C.border}`, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 0 }}>
+      {/* FII net 5-day */}
+      <div style={{ borderRight: `1px solid ${C.border}`, paddingRight: 14 }}>
+        <div style={{ fontSize: 9.5, color: C.textVeryFaint, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>FII Net (5d)</div>
+        <div style={{ fontFamily: FONT.mono, fontSize: 14, fontWeight: 700, color: fiiColor }}>{fmtCr(ctx.fii_net_5d)}</div>
+        <div style={{ fontSize: 9.5, color: C.textVeryFaint, marginTop: 2 }}>institutional foreign buying</div>
+      </div>
+      {/* DII net 5-day */}
+      <div style={{ borderRight: `1px solid ${C.border}`, paddingLeft: 14, paddingRight: 14 }}>
+        <div style={{ fontSize: 9.5, color: C.textVeryFaint, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>DII Net (5d)</div>
+        <div style={{ fontFamily: FONT.mono, fontSize: 14, fontWeight: 700, color: diiColor }}>{fmtCr(ctx.dii_net_5d)}</div>
+        <div style={{ fontSize: 9.5, color: C.textVeryFaint, marginTop: 2 }}>domestic institutional buying</div>
+      </div>
+      {/* USD/INR */}
+      <div style={{ borderRight: `1px solid ${C.border}`, paddingLeft: 14, paddingRight: 14 }}>
+        <div style={{ fontSize: 9.5, color: C.textVeryFaint, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>USD/INR</div>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+          <span style={{ fontFamily: FONT.mono, fontSize: 14, fontWeight: 700, color: C.textHigh }}>
+            {ctx.usdinr != null ? ctx.usdinr.toFixed(2) : '—'}
+          </span>
+          {ctx.usdinr_change_pct != null && (
+            <span style={{ fontFamily: FONT.mono, fontSize: 11, color: inrColor }}>
+              {(ctx.usdinr_change_pct >= 0 ? '+' : '') + ctx.usdinr_change_pct.toFixed(3)}%
+            </span>
+          )}
+        </div>
+        <div style={{ fontSize: 9.5, color: C.textVeryFaint, marginTop: 2 }}>affects IT sector earnings</div>
+      </div>
+      {/* Brent */}
+      <div style={{ paddingLeft: 14 }}>
+        <div style={{ fontSize: 9.5, color: C.textVeryFaint, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>Brent Crude</div>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+          <span style={{ fontFamily: FONT.mono, fontSize: 14, fontWeight: 700, color: C.textHigh }}>
+            {ctx.brent_usd != null ? '$' + ctx.brent_usd.toFixed(1) : '—'}
+          </span>
+          {ctx.brent_change_pct != null && (
+            <span style={{ fontFamily: FONT.mono, fontSize: 11, color: brentColor }}>
+              {(ctx.brent_change_pct >= 0 ? '+' : '') + ctx.brent_change_pct.toFixed(2)}%
+            </span>
+          )}
+        </div>
+        <div style={{ fontSize: 9.5, color: C.textVeryFaint, marginTop: 2 }}>affects RELIANCE/BPCL/Asian Paints</div>
+      </div>
+    </div>
+  )
+}
+
 interface SectorScoreInfo {
   score: number
   label: 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE'
@@ -21,6 +95,7 @@ interface MacroRegimeData {
 export function MacroPanel() {
   const [data, setData] = useState<MacroRegimeData | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
+  const [marketCtx, setMarketCtx] = useState<MarketContext | null>(null)
 
   useEffect(() => {
     fetch('http://localhost:8765/macro/regime')
@@ -33,6 +108,12 @@ export function MacroPanel() {
         console.error('Failed to fetch macro regime:', err)
         setLoading(false)
       })
+
+    // Fetch FII/DII + USD/INR + Brent context (ACTION-026, ACTION-027)
+    fetch('http://localhost:8765/macro/market_context')
+      .then(r => r.ok ? r.json() : null)
+      .then((res: MarketContext | null) => { if (res) setMarketCtx(res) })
+      .catch(() => {})
   }, [])
 
   if (loading) {
@@ -65,7 +146,10 @@ export function MacroPanel() {
   return (
     <div style={{ background: C.bgCard, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <PanelHeader title="Macro Policy-X Sector Scorecard" live={false} />
-      
+
+      {/* FII/DII + USD/INR + Brent market context strip */}
+      <MarketContextStrip ctx={marketCtx} />
+
       {/* Staleness Warning */}
       {data.is_stale && (
         <div style={{
@@ -127,7 +211,7 @@ export function MacroPanel() {
                   <span style={{ fontFamily: FONT.sans, fontSize: 12, color: C.textHigh, fontWeight: 600 }}>
                     {s.name}
                   </span>
-                  
+
                   <span style={{ fontFamily: FONT.mono, fontSize: 12.5, color: C.goldLight, textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                     {s.score}/10
                   </span>

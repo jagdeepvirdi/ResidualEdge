@@ -134,6 +134,11 @@ class HoldingModel(BaseModel):
     qty: int | None = None
     avg_buy_price: float | None = None
     last_price: float | None = None
+    kelly_f: float | None = None
+    # Dividend metrics (from fundamentals table)
+    div_yield_ttm: float | None = None
+    div_growth_3y: float | None = None
+    payout_ratio: float | None = None
 
 
 class DividendRowModel(BaseModel):
@@ -221,9 +226,16 @@ class GatekeeperRowModel(BaseModel):
     reason: str = ""
 
 
+class SectorConcentrationRow(BaseModel):
+    sector: str
+    pct: float
+    breached: bool
+
+
 class GatekeeperState(BaseModel):
     rows: list[GatekeeperRowModel]
     checked_at: str
+    sector_concentration: list[SectorConcentrationRow] = []
 
 
 class PairSignalModel(BaseModel):
@@ -236,6 +248,13 @@ class PairSignalModel(BaseModel):
     spread_mean: float
     spread_std: float
     z_history: list[float] = []  # last 30 rolling z-scores; empty when unavailable
+    # Pair metadata from frozen config (replaces frontend PAIR_METADATA static map)
+    half_life: float = 0.0
+    oos_sharpe: float = 0.0
+    is_psu: bool = False
+    entry_z_threshold: float = 2.0
+    exit_z_threshold: float = 0.5
+    stop_z_threshold: float = 3.5
 
 
 class PaperPositionModel(BaseModel):
@@ -702,6 +721,83 @@ async def macro_regime():
         return {"last_updated": "", "is_stale": True, "sectors": {}}
 
 
+@app.get("/macro/market_context")
+async def macro_market_context():
+    """Return FII/DII net flows, USD/INR, and Brent crude from DB or JSON cache.
+
+    All three are optional — returns null values if data not yet ingested.
+    FII/DII: last 5 trading days net institutional flow (₹ Cr)
+    USD/INR: last close from adjusted_prices where symbol='USDINR'
+    Brent: last close from adjusted_prices where symbol='BRENTOIL'
+    """
+    result: dict = {
+        "fii_net_5d": None,  # ₹ Cr net FII over last 5 days
+        "dii_net_5d": None,  # ₹ Cr net DII over last 5 days
+        "fii_flow_series": [],  # list of {date, net_cr} for last 5 days
+        "usdinr": None,
+        "usdinr_change_pct": None,
+        "brent_usd": None,
+        "brent_change_pct": None,
+    }
+    try:
+        from sqlalchemy import text as _text
+        from db.connection import get_engine
+
+        engine = get_engine()
+        with engine.connect() as conn:
+            # USD/INR
+            row = conn.execute(
+                _text("""
+                SELECT close, prev_close FROM adjusted_prices
+                WHERE symbol = 'USDINR' ORDER BY date DESC LIMIT 1
+            """)
+            ).fetchone()
+            if row:
+                result["usdinr"] = round(float(row[0]), 4)
+                if row[1]:
+                    result["usdinr_change_pct"] = round(
+                        (float(row[0]) - float(row[1])) / float(row[1]) * 100, 3
+                    )
+
+            # Brent crude
+            row2 = conn.execute(
+                _text("""
+                SELECT close, prev_close FROM adjusted_prices
+                WHERE symbol = 'BRENTOIL' ORDER BY date DESC LIMIT 1
+            """)
+            ).fetchone()
+            if row2:
+                result["brent_usd"] = round(float(row2[0]), 2)
+                if row2[1]:
+                    result["brent_change_pct"] = round(
+                        (float(row2[0]) - float(row2[1])) / float(row2[1]) * 100, 2
+                    )
+    except Exception as exc:
+        log.debug("macro_market_context DB query skipped: %s", exc)
+
+    # FII/DII: try JSON cache written by macro_fetcher ingestion job
+    try:
+        from pathlib import Path as _P
+
+        fii_path = _P("data/macro/fii_dii_latest.json")
+        if fii_path.exists():
+            import json as _json
+
+            flows = _json.loads(fii_path.read_text(encoding="utf-8"))
+            if isinstance(flows, list) and flows:
+                result["fii_flow_series"] = flows[-5:]
+                result["fii_net_5d"] = round(
+                    sum(f.get("fii_net_cr", 0) for f in flows[-5:]), 0
+                )
+                result["dii_net_5d"] = round(
+                    sum(f.get("dii_net_cr", 0) for f in flows[-5:]), 0
+                )
+    except Exception as exc:
+        log.debug("macro_market_context FII/DII load skipped: %s", exc)
+
+    return result
+
+
 @app.get("/ovb/latest", response_model=list[OvbFlagRow])
 async def ovb_latest():
     """Return the most recent flagged OVB row per symbol, sorted by |OVB| descending.
@@ -835,6 +931,29 @@ async def get_fm_overlays():
     except Exception as exc:
         log.error("GET /api/strategy_e/fm_overlays failed: %s", exc)
         return {"gate_passed": False, "pairs": {}}
+
+
+@app.get("/api/strategy_e/history")
+async def get_strategy_e_history():
+    """Return closed Strategy E paper position history from outcomes JSON.
+
+    Each record: pair_id, entry_date, exit_date, entry_z, exit_z,
+                 pnl_pct (fraction, e.g. 0.0035 = +0.35%), exit_reason.
+    """
+    try:
+        from pathlib import Path as _P
+
+        path = _P("data/signals/strategy_e_outcomes.json")
+        if not path.exists():
+            return {"history": [], "n_closed": 0, "win_rate": None}
+        outcomes: list[dict] = json.loads(path.read_text(encoding="utf-8"))
+        n_closed = len(outcomes)
+        n_wins = sum(1 for o in outcomes if o.get("pnl_pct", 0) > 0)
+        win_rate = round(n_wins / n_closed * 100, 1) if n_closed > 0 else None
+        return {"history": outcomes, "n_closed": n_closed, "win_rate": win_rate}
+    except Exception as exc:
+        log.error("GET /api/strategy_e/history failed: %s", exc)
+        return {"history": [], "n_closed": 0, "win_rate": None}
 
 
 @app.get("/api/universe")
@@ -1029,25 +1148,163 @@ async def rate_brief(symbol: str, brief_date: str, req: RatingRequest):
         raise HTTPException(status_code=500, detail=str(exc))
 
 
+@app.get("/api/market/nifty")
+async def get_nifty_level():
+    """Return Nifty 50 last close and day change % from adjusted_prices table.
+
+    Falls back to the most recent entry if today's data isn't yet available.
+    Returns: {level: float, change_pct: float, date: str} or null fields on error.
+    """
+    try:
+        from sqlalchemy import text
+        from db.connection import get_engine
+
+        engine = get_engine()
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("""
+                SELECT date, close, prev_close
+                FROM adjusted_prices
+                WHERE symbol = 'NIFTY50'
+                ORDER BY date DESC
+                LIMIT 1
+            """)
+            ).fetchone()
+            if row:
+                close = float(row[1])
+                prev = float(row[2]) if row[2] else close
+                return {
+                    "level": round(close, 2),
+                    "change_pct": round((close - prev) / prev * 100, 2)
+                    if prev
+                    else 0.0,
+                    "date": str(row[0]),
+                }
+    except Exception:
+        pass
+    # Fallback: return null values — UI shows '—'
+    return {"level": None, "change_pct": None, "date": None}
+
+
 @app.get("/research/calibration")
 async def get_research_calibration():
     """
-    Return directional accuracy metrics for the Research Layer Calibration panel.
-    Computes how often 'weakening'/'broken' calls preceded a 5-day price decline.
+    Return directional accuracy for 5d, 30d, and 90d lookback windows (ACTION-029).
+    Each window reports how often 'weakening'/'broken' calls preceded a price decline.
     """
     try:
-        from research.db import get_directional_accuracy
+        from research.db import get_calibration_windows
 
-        return get_directional_accuracy()
+        return get_calibration_windows()
     except Exception as exc:
         log.error("GET /research/calibration failed: %s", exc)
-        return {
+        null_window = {
             "total": 0,
             "correct": 0,
             "accuracy_pct": None,
             "min_threshold": 55.0,
             "sufficient_data": False,
         }
+        return {"d5": null_window, "d30": null_window, "d90": null_window}
+
+
+@app.get("/strategy_a/correlation")
+async def strategy_a_correlation(symbols: str = ""):
+    """
+    Return pairwise return correlation matrix for Strategy A pair leg symbols (ACTION-023).
+    symbols: comma-separated list e.g. INFY,HDFCBANK,SBIN
+    """
+    try:
+        from sqlalchemy import select, and_
+        from db.connection import get_engine
+        from db.models import adjusted_prices as ap_table
+        from datetime import date, timedelta
+        import numpy as np
+
+        sym_list = [s.strip().upper() for s in symbols.split(",") if s.strip()][:8]
+        if not sym_list:
+            return {"symbols": [], "matrix": [], "n_days": 0}
+
+        engine = get_engine()
+        end_date = date.today()
+        start_date = end_date - timedelta(days=110)  # ~63+ trading days buffer
+
+        returns: dict[str, list[float]] = {}
+        with engine.connect() as conn:
+            for sym in sym_list:
+                rows = conn.execute(
+                    select(ap_table.c.close_adj)
+                    .where(
+                        and_(
+                            ap_table.c.symbol == sym,
+                            ap_table.c.trade_date >= start_date,
+                            ap_table.c.trade_date <= end_date,
+                            ap_table.c.close_adj > 0,
+                        )
+                    )
+                    .order_by(ap_table.c.trade_date.asc())
+                ).fetchall()
+                prices = [float(r.close_adj) for r in rows]
+                if len(prices) >= 5:
+                    returns[sym] = [
+                        prices[i] / prices[i - 1] - 1 for i in range(1, len(prices))
+                    ]
+                else:
+                    returns[sym] = []
+
+        valid = [s for s in sym_list if len(returns[s]) >= 5]
+        if not valid:
+            n = len(sym_list)
+            matrix = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+            return {"symbols": sym_list, "matrix": matrix, "n_days": 0}
+
+        min_len = min(len(returns[s]) for s in valid)
+        min_len = min(min_len, 63)
+        arr = np.array([returns[s][-min_len:] for s in valid])
+        corr = np.corrcoef(arr)
+
+        return {
+            "symbols": valid,
+            "matrix": [
+                [round(float(corr[i][j]), 3) for j in range(len(valid))]
+                for i in range(len(valid))
+            ],
+            "n_days": min_len,
+        }
+    except Exception as exc:
+        log.error("GET /strategy_a/correlation failed: %s", exc)
+        return {"symbols": [], "matrix": [], "n_days": 0}
+
+
+@app.get("/strategy_c/analytics")
+async def strategy_c_analytics():
+    """Return trade-level analytics for Strategy C charts.
+
+    Reads data/strategy_c/trade_analytics.json written by the backtest engine.
+    Returns null fields when the file doesn't exist (sweep not yet run).
+
+    Expected file schema:
+      hourly_win_rates: {hour_str: win_rate_0_to_1}  e.g. {"9": 0.54, "10": 0.48}
+      monthly_win_rates: {YYYY-MM: win_rate}         e.g. {"2024-01": 0.55}
+      daily_pnl: {YYYY-MM-DD: net_pnl_rs}            e.g. {"2024-01-15": 1250.0}
+      best_signal: str
+    """
+    try:
+        from pathlib import Path as _P
+
+        path = _P("data/strategy_c/trade_analytics.json")
+        if path.exists():
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+    except Exception as exc:
+        log.warning("strategy_c_analytics failed: %s", exc)
+    return {
+        "hourly_win_rates": None,
+        "monthly_win_rates": None,
+        "daily_pnl": None,
+        "best_signal": None,
+        "message": "Run a backtest sweep to generate trade analytics data",
+    }
 
 
 @app.get("/strategy_c/latest")
@@ -1160,15 +1417,22 @@ async def strategy_c_run():
 @app.get("/brahma/stocks")
 @app.get("/api/v1/stocks")
 async def get_brahma_stocks():
-    """Return the latest scored stock leaderboard for Brahma-AI."""
+    """Return the latest scored stock leaderboard for Brahma-AI (ACTION-020)."""
     try:
         from pathlib import Path
+        import config as _cfg
 
+        tg_ok = bool(
+            getattr(_cfg, "TELEGRAM_BOT_TOKEN", "")
+            and getattr(_cfg, "TELEGRAM_CHAT_ID", "")
+        )
         path = Path("data/signals/brahma_latest.json")
         if not path.exists():
-            return {"last_updated": "", "leaderboard": []}
+            return {"last_updated": "", "leaderboard": [], "telegram_configured": tg_ok}
         with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        data.setdefault("telegram_configured", tg_ok)
+        return data
     except Exception as exc:
         log.error("Failed to load brahma stocks: %s", exc)
         return {"last_updated": "", "leaderboard": []}

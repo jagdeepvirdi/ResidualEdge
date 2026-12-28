@@ -6,17 +6,19 @@ export type BottleneckCategory = 'Power Generation' | 'Grid Transmission' | 'Hig
 export interface BrahmaStock {
   ticker: string
   name: string
-  score: number                    // 0–100 Infrastructure Score
+  score: number                      // 0–100 Infrastructure Score
   category: BottleneckCategory
   datacenter_exposure: boolean
   capacity_mw_announced: number
+  capacity_mw_commissioned?: number  // ACTION-021
   order_book_cr: number
-  confidence: number               // 0–1
+  confidence: number                 // 0–1
   pe_ratio: number
   is_high_hype_risk: boolean
   evidence_snippet?: string
   management_quote?: string
-  score_delta_qoq?: number         // +/- change from prior quarter
+  score_delta_qoq?: number           // +/- change from prior quarter
+  score_history?: number[]           // ACTION-022: last 4 quarterly scores
 }
 
 interface Props {
@@ -100,6 +102,28 @@ export function BrahmaStockCard({ stock: s }: Props) {
           </div>
           <ScoreBar score={s.score} />
         </div>
+
+        {/* Announced vs Commissioned MW (ACTION-021) */}
+        {s.capacity_mw_announced > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+            <span style={{ fontSize: 10, color: C.textVeryFaint, textTransform: 'uppercase', flexShrink: 0 }}>MW</span>
+            <div style={{ flex: 1, background: 'rgba(255,255,255,0.05)', borderRadius: 4, overflow: 'hidden', height: 14, position: 'relative' }}>
+              <div style={{ position: 'absolute', inset: 0, background: 'rgba(96,165,250,0.25)', borderRadius: 4 }} />
+              {(s.capacity_mw_commissioned ?? 0) > 0 && (
+                <div style={{
+                  position: 'absolute', top: 0, left: 0, bottom: 0,
+                  width: `${Math.min(100, ((s.capacity_mw_commissioned ?? 0) / s.capacity_mw_announced) * 100)}%`,
+                  background: '#34d27b', borderRadius: 4,
+                }} />
+              )}
+            </div>
+            <span style={{ fontFamily: FONT.mono, fontSize: 10, color: '#60a5fa', whiteSpace: 'nowrap' }}>
+              {(s.capacity_mw_commissioned ?? 0) > 0
+                ? `${s.capacity_mw_commissioned}/${s.capacity_mw_announced} MW`
+                : `${s.capacity_mw_announced} MW announced`}
+            </span>
+          </div>
+        )}
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 10 }}>
           {[

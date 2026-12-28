@@ -307,6 +307,7 @@ brahma_extractions = Table(
     Column("filing_name", String(200), nullable=False),
     Column("datacenter_exposure", Boolean, default=False),
     Column("capacity_mw_announced", Integer, default=0),
+    Column("capacity_mw_commissioned", Integer, nullable=True, default=0),  # ACTION-021
     Column("order_book_cr", Numeric(14, 4), default=0.0),
     Column(
         "bottleneck_category", String(50), nullable=True

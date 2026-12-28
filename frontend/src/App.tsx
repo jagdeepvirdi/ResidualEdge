@@ -64,6 +64,9 @@ interface StrategyState {
   realised_pnl?: number | null
   dividend_income?: number | null
   total_return_pct?: number | null
+  // 12-E: Nifty 50 level (ACTION-036)
+  nifty_level?: number | null
+  nifty_change_pct?: number | null
 }
 
 interface LogState {
@@ -79,6 +82,7 @@ interface MiscState {
   var95: number
   autoHalt: boolean
   autoHaltReason: string
+  sectorConcentration?: import('./types').SectorConcentrationRow[]
 }
 
 // -------------------------------------------------------------------------
@@ -140,6 +144,7 @@ export default function App() {
   const [fmOverlayData, setFmOverlayData] = useState<FMOverlayData | null>(null)
   const [stockIntelOpen, setStockIntelOpen] = useState(false)
   const [selectedStockSymbol, setSelectedStockSymbol] = useState<string | null>(null)
+  const [thesisStatusMap, setThesisStatusMap] = useState<Record<string, string>>({})
 
   // Latched true once real backend data has arrived; prevents mock tick from overwriting
   const hasRealStrategyA = useRef(false)
@@ -226,9 +231,10 @@ export default function App() {
         half_kelly: r.half_kelly,
         blocked:    r.is_blocked,
       })),
-      var95:          lastGatekeeperState.var_95_1d ?? prev.var95,
+      var95:                lastGatekeeperState.var_95_1d ?? prev.var95,
       autoHalt,
-      autoHaltReason: lastGatekeeperState.auto_halt_reason ?? prev.autoHaltReason,
+      autoHaltReason:       lastGatekeeperState.auto_halt_reason ?? prev.autoHaltReason,
+      sectorConcentration:  lastGatekeeperState.sector_concentration ?? prev.sectorConcentration,
       // Auto-arm kill switch when circuit breaker fires
       killArmed:    autoHalt ? true : prev.killArmed,
       systemStatus: autoHalt ? 'Halted' : prev.systemStatus,
@@ -356,6 +362,44 @@ export default function App() {
     return () => clearInterval(id)
   }, [])
 
+  // Fetch research brief thesis status on mount and refresh every 5 minutes
+  useEffect(() => {
+    async function fetchThesisStatus() {
+      try {
+        const res = await fetch('http://localhost:8765/research/briefs')
+        if (!res.ok) return
+        const data = await res.json() as Array<{ symbol: string; status: string }>
+        const map: Record<string, string> = {}
+        for (const item of data) {
+          if (item.status === 'weakening' || item.status === 'broken') {
+            map[item.symbol] = item.status
+          }
+        }
+        setThesisStatusMap(map)
+      } catch {
+        // Research briefs endpoint is optional; silently skip if unavailable
+      }
+    }
+    void fetchThesisStatus()
+    const id = setInterval(() => { void fetchThesisStatus() }, 5 * 60 * 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  // Fetch Nifty 50 level on mount and every 5 min (ACTION-036)
+  useEffect(() => {
+    async function fetchNifty() {
+      try {
+        const res = await fetch('http://localhost:8765/api/market/nifty')
+        if (!res.ok) return
+        const d = await res.json() as { level: number | null; change_pct: number | null }
+        setStrategyState((prev) => ({ ...prev, nifty_level: d.level, nifty_change_pct: d.change_pct }))
+      } catch { /* optional; ignore if backend offline */ }
+    }
+    void fetchNifty()
+    const id = setInterval(() => { void fetchNifty() }, 5 * 60 * 1000)
+    return () => clearInterval(id)
+  }, [])
+
   function toggleStatus() {
     setMiscState((prev) => {
       if (prev.killArmed) return prev
@@ -395,6 +439,10 @@ export default function App() {
             capital={strategyState.capital}
             signals={tickState.signals}
             isLive={isLiveData}
+            realised_pnl={strategyState.realised_pnl}
+            unrealised_pnl={strategyState.unrealised_pnl}
+            nifty_level={strategyState.nifty_level}
+            nifty_change_pct={strategyState.nifty_change_pct}
           />
         )}
 
@@ -453,6 +501,7 @@ export default function App() {
                   unrealised_pnl={strategyState.unrealised_pnl} realised_pnl={strategyState.realised_pnl}
                   dividend_income={strategyState.dividend_income} total_return_pct={strategyState.total_return_pct}
                   ovbFlags={strategyState.ovbFlags}
+                  thesisStatusMap={thesisStatusMap}
                   onHoldingClick={handleHoldingClick}
                 />
               </ErrorBoundary>
@@ -495,6 +544,7 @@ export default function App() {
               unrealised_pnl={strategyState.unrealised_pnl} realised_pnl={strategyState.realised_pnl}
               dividend_income={strategyState.dividend_income} total_return_pct={strategyState.total_return_pct}
               ovbFlags={strategyState.ovbFlags}
+              thesisStatusMap={thesisStatusMap}
               onHoldingClick={handleHoldingClick}
             />
           </ErrorBoundary>
@@ -563,6 +613,7 @@ export default function App() {
               var95={miscState.var95}
               autoHalt={miscState.autoHalt}
               autoHaltReason={miscState.autoHaltReason}
+              sectorConcentration={miscState.sectorConcentration}
             />
           </ErrorBoundary>
         )}

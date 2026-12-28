@@ -1,18 +1,97 @@
+import { useState, useEffect } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { PanelHeader } from './PanelHeader'
 import { ContextStrip } from './ContextStrip'
 import { SpreadChart } from './SpreadChart'
 import type { StrategyEState, CoIntHealthState, FMGateResult, FMOverlayData } from '../types'
 
-const PAIR_METADATA: Record<string, { halfLife: number; oosSharpe: number; isPsu: boolean }> = {
-  JINDALSTEL_TATASTEEL: { halfLife: 12, oosSharpe: 0.51, isPsu: false },
-  BANKBARODA_CANBK:     { halfLife: 18, oosSharpe: 0.43, isPsu: true },
-  JINDALSTEL_SAIL:      { halfLife: 9,  oosSharpe: 0.38, isPsu: true },
-  IRCON_IRFC:           { halfLife: 22, oosSharpe: 0.61, isPsu: true },
-  BANKINDIA_SBIN:       { halfLife: 15, oosSharpe: 0.47, isPsu: true },
-  IRCON_RVNL:           { halfLife: 19, oosSharpe: 0.39, isPsu: true },
-  NMDC_TATASTEEL:       { halfLife: 14, oosSharpe: 0.44, isPsu: false },
+interface OutcomeRow {
+  pair_id: string
+  entry_date: string
+  exit_date: string
+  entry_z: number
+  exit_z: number
+  pnl_pct: number      // fraction, e.g. 0.0035 = +0.35%
+  exit_reason: string
 }
+
+function ClosedPositionHistory() {
+  const [rows, setRows] = useState<OutcomeRow[]>([])
+  const [winRate, setWinRate] = useState<number | null>(null)
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    fetch('http://localhost:8765/api/strategy_e/history')
+      .then(r => r.json())
+      .then((d: { history: OutcomeRow[]; win_rate: number | null }) => {
+        setRows(d.history ?? [])
+        setWinRate(d.win_rate ?? null)
+        setLoaded(true)
+      })
+      .catch(() => setLoaded(true))
+  }, [])
+
+  if (!loaded) return null
+
+  const holdingDays = (entry: string, exit: string) => {
+    const ms = new Date(exit).getTime() - new Date(entry).getTime()
+    return Math.round(ms / 86400000)
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <span style={{ fontSize: 11, color: C.textSub, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          Closed Position History ({rows.length})
+        </span>
+        {winRate != null && (
+          <span style={{ fontFamily: FONT.mono, fontSize: 11.5, color: winRate >= 55 ? C.green : winRate >= 45 ? C.yellow : C.red }}>
+            Win rate: {winRate.toFixed(1)}%
+          </span>
+        )}
+      </div>
+
+      {rows.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '20px 0', color: C.textVeryFaint, fontStyle: 'italic', fontSize: 11, background: C.bgInset, borderRadius: RADIUS.md }}>
+          [no closed positions yet — recorded when Strategy E paper positions close]
+        </div>
+      ) : (
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.9fr 0.9fr 0.7fr 0.7fr 0.7fr 1fr', gap: 8, padding: '0 4px 7px', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.09em', color: C.textVeryFaint, fontWeight: 600 }}>
+            <span>Pair</span>
+            <span>Entry</span>
+            <span>Exit</span>
+            <span style={{ textAlign: 'right' }}>Days</span>
+            <span style={{ textAlign: 'right' }}>Entry Z</span>
+            <span style={{ textAlign: 'right' }}>Exit Z</span>
+            <span style={{ textAlign: 'right' }}>P&L %</span>
+          </div>
+          <div style={{ maxHeight: 220, overflowY: 'auto' }}>
+            {[...rows].reverse().map((r, i) => {
+              const pnlPct = r.pnl_pct * 100
+              const pnlColor = pnlPct > 0 ? C.green : pnlPct < 0 ? C.red : C.textSub
+              return (
+                <div key={i} style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.9fr 0.9fr 0.7fr 0.7fr 0.7fr 1fr', gap: 8, padding: '7px 4px', borderTop: `1px solid rgba(255,255,255,0.04)`, alignItems: 'center' }}>
+                  <span style={{ fontFamily: FONT.mono, fontSize: 11.5, color: C.textHigh, fontWeight: 500 }}>{r.pair_id.replace('_', '/')}</span>
+                  <span style={{ fontFamily: FONT.mono, fontSize: 10.5, color: C.textFaint }}>{r.entry_date}</span>
+                  <span style={{ fontFamily: FONT.mono, fontSize: 10.5, color: C.textFaint }}>{r.exit_date}</span>
+                  <span style={{ fontFamily: FONT.mono, fontSize: 11, color: C.textSub, textAlign: 'right' }}>{holdingDays(r.entry_date, r.exit_date)}d</span>
+                  <span style={{ fontFamily: FONT.mono, fontSize: 11, color: C.textMuted, textAlign: 'right' }}>{r.entry_z.toFixed(2)}</span>
+                  <span style={{ fontFamily: FONT.mono, fontSize: 11, color: C.textMuted, textAlign: 'right' }}>{r.exit_z.toFixed(2)}</span>
+                  <span style={{ fontFamily: FONT.mono, fontSize: 12, color: pnlColor, textAlign: 'right', fontWeight: 600 }}>
+                    {(pnlPct >= 0 ? '+' : '') + pnlPct.toFixed(2)}%
+                    <span style={{ fontSize: 9, color: C.textVeryFaint, marginLeft: 4 }}>{r.exit_reason}</span>
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 
 interface Props {
   state: StrategyEState | null
@@ -136,6 +215,9 @@ export function StrategyEPanel({ state, cointHealth, fmGate, fmOverlays }: Props
                         zHistory={sig.z_history!}
                         fmOverlay={overlay}
                         height={72}
+                        entryZ={sig.entry_z_threshold}
+                        exitZ={sig.exit_z_threshold}
+                        stopZ={sig.stop_z_threshold}
                       />
                     ) : (
                       <div style={{ height: 72, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.textVeryFaint, fontSize: 10, fontStyle: 'italic' }}>
@@ -180,7 +262,6 @@ export function StrategyEPanel({ state, cointHealth, fmGate, fmOverlays }: Props
               </div>
             ) : (
               signals.map((sig) => {
-                const meta = PAIR_METADATA[sig.pair_id] || { halfLife: 15, oosSharpe: 0.45, isPsu: false }
                 const health = healthMap.get(sig.pair_id)
                 const pValue = health ? health.p_value : 0.02
                 const isHealthy = health ? health.is_healthy : (pValue <= 0.10)
@@ -209,7 +290,7 @@ export function StrategyEPanel({ state, cointHealth, fmGate, fmOverlays }: Props
                       <span style={{ fontFamily: FONT.mono, fontSize: 12, color: C.textHigh, fontWeight: 500 }}>
                         {sig.symbol_a}/{sig.symbol_b}
                       </span>
-                      {meta.isPsu && (
+                      {(sig.is_psu ?? false) && (
                         <span style={{ fontSize: 8.5, fontWeight: 700, color: C.yellow, background: 'rgba(240,180,41,0.08)', borderRadius: 3, padding: '1px 3px' }}>PSU</span>
                       )}
                     </span>
@@ -225,10 +306,10 @@ export function StrategyEPanel({ state, cointHealth, fmGate, fmOverlays }: Props
                       </span>
                     </span>
                     <span style={{ fontFamily: FONT.mono, fontSize: 11, color: C.textSub, textAlign: 'right' }}>
-                      {meta.halfLife}d
+                      {sig.half_life != null ? Math.round(sig.half_life) + 'd' : '—'}
                     </span>
                     <span style={{ fontFamily: FONT.mono, fontSize: 11, color: C.textSub, textAlign: 'right' }}>
-                      {meta.oosSharpe.toFixed(2)}
+                      {sig.oos_sharpe != null ? sig.oos_sharpe.toFixed(2) : '—'}
                     </span>
                     <span style={{ display: 'flex', justifyContent: 'center' }}>
                       {isHealthy ? (
@@ -247,6 +328,9 @@ export function StrategyEPanel({ state, cointHealth, fmGate, fmOverlays }: Props
             )}
           </div>
         </div>
+
+        {/* Closed Position History (ACTION-024) */}
+        <ClosedPositionHistory />
 
         {/* Paper Position Log */}
         <div>

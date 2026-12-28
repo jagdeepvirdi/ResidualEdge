@@ -51,6 +51,10 @@ export interface PairRow {
   z: number
   beta: number
   pnl: number
+  // 12-C: z-score sparkline + stop level + holding period
+  z_history?: number[]
+  stop_z?: number
+  holding_days?: number
 }
 
 export interface StrategyAState {
@@ -134,6 +138,16 @@ export interface Holding {
   last_price?: number
   // Priority 4-C: Half-Kelly advisory fraction
   kelly_f?: number
+  // GICS sector for allocation chart
+  sector?: string
+  // 12-C: Dividend thesis metrics
+  div_yield_ttm?: number   // TTM yield %
+  div_growth_3y?: number   // 3-year annualised growth %
+  payout_ratio?: number    // earnings payout %
+  // 12-E: Tax status + price range context
+  buy_date?: string        // ISO date of purchase for LTCG/STCG classification
+  week52_high?: number     // 52-week adjusted price high
+  week52_low?: number      // 52-week adjusted price low
 }
 
 export type DividendStatus = 'up' | 'paid' | 'announced'
@@ -160,6 +174,7 @@ export interface VolRow {
   kelly: number        // full Kelly fraction (informational)
   half_kelly?: number  // Half-Kelly (recommended sizing, from SSE)
   blocked?: boolean    // true when vol exceeds ceiling
+  vol_history?: number[] // 30-day rolling vol history for sparkline (ACTION-037)
 }
 
 export interface GatekeeperRow {
@@ -172,12 +187,19 @@ export interface GatekeeperRow {
   reason: string
 }
 
+export interface SectorConcentrationRow {
+  sector: string
+  pct: number
+  breached: boolean
+}
+
 export interface GatekeeperState {
   rows: GatekeeperRow[]
   checked_at: string
   var_95_1d?: number       // 1-day 95% portfolio VaR in ₹
   auto_halt?: boolean      // true when intraday circuit breaker has fired
   auto_halt_reason?: string
+  sector_concentration?: SectorConcentrationRow[]  // ACTION-038
 }
 
 // ---- Top-level app state ----
@@ -214,6 +236,9 @@ export interface AppState {
   realised_pnl?: number | null
   dividend_income?: number | null
   total_return_pct?: number | null
+  // 12-E: Nifty 50 index level (ACTION-036)
+  nifty_level?: number | null
+  nifty_change_pct?: number | null
 }
 
 // ---- Strategy E (Medallion-X) ----
@@ -227,6 +252,13 @@ export interface PairSignal {
   spread_mean: number
   spread_std: number
   z_history?: number[]  // last 30 rolling z-scores for spread chart
+  // Pair metadata from backend config (replaces frontend static PAIR_METADATA map)
+  half_life?: number
+  oos_sharpe?: number
+  is_psu?: boolean
+  entry_z_threshold?: number
+  exit_z_threshold?: number
+  stop_z_threshold?: number
 }
 
 // ---- Priority 11 — Foundation Model Overlays ----
