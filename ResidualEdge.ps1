@@ -177,7 +177,7 @@ function Start-SseServer([string]$Env) {
     $logOut = Join-Path $LogsDir "sse_$Env.log"
     $logErr = Join-Path $LogsDir "sse_${Env}_err.log"
 
-    $uvArgs = @('-m', 'uvicorn', 'sse_server:app', '--host', '0.0.0.0', '--port', $SsePort)
+    $uvArgs = @('-m', 'uvicorn', 'sse_server:app', '--host', '127.0.0.1', '--port', $SsePort)
     if ($Env -eq 'dev') {
         $uvArgs += @('--reload', '--log-level', 'debug')
     } else {

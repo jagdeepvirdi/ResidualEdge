@@ -1,3 +1,4 @@
+import { authFetch } from '../api'
 import { useState, useEffect } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { PanelHeader } from './PanelHeader'
@@ -605,7 +606,7 @@ export function StrategyBPanel({
     const formData = new FormData()
     formData.append('file', file)
     try {
-      const response = await fetch('http://localhost:8765/api/strategy_b/holdings/import', { method: 'POST', body: formData })
+      const response = await authFetch('http://localhost:8765/api/strategy_b/holdings/import', { method: 'POST', body: formData })
       if (!response.ok) {
         const err = await response.json()
         throw new Error(err.detail || 'Import failed')
@@ -632,7 +633,7 @@ export function StrategyBPanel({
           buy_date: h.buy_date || new Date().toISOString().split('T')[0],
         }))
       }
-      const response = await fetch('http://localhost:8765/api/strategy_b/holdings/commit', {
+      const response = await authFetch('http://localhost:8765/api/strategy_b/holdings/commit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

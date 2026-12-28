@@ -139,7 +139,7 @@ function KillSwitch({ openOrders, killArmed, onToggleKill, var95, autoHalt, auto
               Confirm System Halt
             </div>
             <div style={{ fontSize: 12.5, color: C.textMuted, lineHeight: 1.65 }}>
-              This will halt all routing, cancel working orders, and flatten both strategies.
+              The order router will refuse every new order until you resume. Orders already at the broker are not cancelled and positions are not closed: do that in Kite.
               Type <span style={{ fontFamily: FONT.mono, color: C.textHigh, fontWeight: 700 }}>HALT</span> to confirm.
             </div>
             <input
@@ -223,7 +223,7 @@ function KillSwitch({ openOrders, killArmed, onToggleKill, var95, autoHalt, auto
             </div>
           </div>
           <div style={{ background: C.bgInset, border: `1px solid rgba(255,255,255,0.06)`, borderRadius: RADIUS.md, padding: '12px 14px', fontSize: 11.5, color: C.textMuted, lineHeight: 1.5 }}>
-            Halts all routing, cancels working orders, and flattens both strategies. Renewal cron continues.
+            Refuses new orders until resumed. Does not cancel broker orders or close positions. Scheduled data jobs continue.
           </div>
           <button
             onClick={handleButtonClick}

@@ -1,3 +1,4 @@
+import { authFetch } from './api'
 import { useState, useEffect, useRef } from 'react'
 import { C, FONT } from './theme'
 import { INITIAL_STATE, LOG_POOL, nowStr } from './mockData'
@@ -221,7 +222,6 @@ export default function App() {
   useEffect(() => {
     if (!lastGatekeeperState) return
     setIsLiveData(true)
-    const autoHalt = lastGatekeeperState.auto_halt ?? false
     setMiscState((prev) => ({
       ...prev,
       volRows: lastGatekeeperState.rows.map((r) => ({
@@ -233,13 +233,8 @@ export default function App() {
         blocked:    r.is_blocked,
       })),
       var95:                lastGatekeeperState.var_95_1d ?? prev.var95,
-      autoHalt,
       holdingsError:        lastGatekeeperState.holdings_error,
-      autoHaltReason:       lastGatekeeperState.auto_halt_reason ?? prev.autoHaltReason,
       sectorConcentration:  lastGatekeeperState.sector_concentration ?? prev.sectorConcentration,
-      // Auto-arm kill switch when circuit breaker fires
-      killArmed:    autoHalt ? true : prev.killArmed,
-      systemStatus: autoHalt ? 'Halted' : prev.systemStatus,
     }))
   }, [lastGatekeeperState])
 
@@ -409,12 +404,40 @@ export default function App() {
     })
   }
 
-  function toggleKill() {
+  // The server holds the halt state; the screen only reflects it
+  function applyHalt(halt: { armed: boolean; source: string; reason: string }) {
     setMiscState((prev) => ({
       ...prev,
-      killArmed:    !prev.killArmed,
-      systemStatus: !prev.killArmed ? 'Halted' : 'Live',
+      killArmed:      halt.armed,
+      systemStatus:   halt.armed ? 'Halted' : prev.systemStatus === 'Halted' ? 'Live' : prev.systemStatus,
+      autoHalt:       halt.source === 'auto',
+      autoHaltReason: halt.source === 'auto' ? halt.reason : '',
     }))
+  }
+
+  useEffect(() => {
+    const sync = () =>
+      fetch('http://localhost:8765/halt')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((halt) => halt && applyHalt(halt))
+        .catch(() => {}) // backend offline: keep what is on screen
+    sync()
+    const id = setInterval(sync, 15000)
+    return () => clearInterval(id)
+  }, [lastGatekeeperState])
+
+  async function toggleKill() {
+    try {
+      const res = await authFetch('http://localhost:8765/halt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ armed: !miscState.killArmed }),
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      applyHalt(await res.json())
+    } catch {
+      window.alert('Halt state NOT changed: the backend did not accept the request.')
+    }
   }
 
   const t = activeTab

@@ -14,6 +14,7 @@ kiteconnect is imported lazily inside _route_live() only. This means it is
 never in the import graph of strategy_a.engine, and test_strategy_a_safety.py
 can verify this with a sentinel patch.
 """
+
 from __future__ import annotations
 
 import logging
@@ -22,13 +23,14 @@ from datetime import datetime
 from typing import Literal
 
 import config
+from execution import halt
 from execution.paper_matcher import get_paper_matcher
 
 log = logging.getLogger(__name__)
 
-StrategyLabel   = Literal["A", "B"]
+StrategyLabel = Literal["A", "B"]
 TransactionType = Literal["BUY", "SELL"]
-ProductType     = Literal["CNC", "MIS", "NRML"]
+ProductType = Literal["CNC", "MIS", "NRML"]
 
 
 @dataclass
@@ -38,8 +40,8 @@ class OrderRequest:
     qty: int
     transaction_type: TransactionType
     product: ProductType = "CNC"
-    price: float = 0.0      # 0 = market order
-    tag: str = ""           # optional label written to order_log
+    price: float = 0.0  # 0 = market order
+    tag: str = ""  # optional label written to order_log
 
 
 @dataclass
@@ -56,19 +58,38 @@ class OrderResult:
     error: str = ""
 
 
+class TradingHalted(RuntimeError):
+    """Raised when an order is refused because the kill switch is armed."""
+
+
 def route_order(req: OrderRequest) -> OrderResult:
     """
     Validate and route an order to the correct execution venue.
 
     Raises:
-        ValueError  — Strategy B order is not CNC, or qty/tx_type is invalid
+        ValueError    — Strategy B order is not CNC, or qty/tx_type is invalid
+        TradingHalted — the kill switch or circuit breaker is armed
     """
     _validate(req)
+
+    state = halt.status()
+    if state["armed"]:
+        log.error(
+            "[ROUTER] REFUSED (halted: %s) %s %s %s x%d",
+            state["reason"],
+            req.strategy,
+            req.transaction_type,
+            req.symbol,
+            req.qty,
+        )
+        raise TradingHalted(f"Trading is halted: {state['reason']}")
 
     if not config.EXECUTION_LIVE_ORDERS_ENABLED:
         log.info(
             "[ROUTER] LIVE_ORDERS_ENABLED=False → paper: %s %s x%d",
-            req.strategy, req.symbol, req.qty,
+            req.strategy,
+            req.symbol,
+            req.qty,
         )
         return _route_paper(req, reason="live_disabled")
 
@@ -84,6 +105,7 @@ def route_order(req: OrderRequest) -> OrderResult:
 # ---------------------------------------------------------------------------
 # Validation
 # ---------------------------------------------------------------------------
+
 
 def _validate(req: OrderRequest) -> None:
     if req.strategy == "B" and req.product != "CNC":
@@ -104,6 +126,7 @@ def _validate(req: OrderRequest) -> None:
 # Paper routing
 # ---------------------------------------------------------------------------
 
+
 def _route_paper(req: OrderRequest, reason: str) -> OrderResult:
     matcher = get_paper_matcher()
     oid = matcher.submit_order(
@@ -113,7 +136,11 @@ def _route_paper(req: OrderRequest, reason: str) -> OrderResult:
     )
     log.info(
         "[PAPER] %s %s x%d routed to paper_matcher  (reason=%s, oid=%s)",
-        req.strategy, req.symbol, req.qty, reason, oid,
+        req.strategy,
+        req.symbol,
+        req.qty,
+        reason,
+        oid,
     )
     return OrderResult(
         strategy=req.strategy,
@@ -130,6 +157,7 @@ def _route_paper(req: OrderRequest, reason: str) -> OrderResult:
 # ---------------------------------------------------------------------------
 # Live routing (Strategy B CNC only)
 # ---------------------------------------------------------------------------
+
 
 def _route_live(req: OrderRequest) -> OrderResult:
     """
@@ -153,15 +181,18 @@ def _route_live(req: OrderRequest) -> OrderResult:
             quantity=req.qty,
             product=kite.PRODUCT_CNC,
             order_type=(
-                kite.ORDER_TYPE_MARKET if req.price == 0
-                else kite.ORDER_TYPE_LIMIT
+                kite.ORDER_TYPE_MARKET if req.price == 0 else kite.ORDER_TYPE_LIMIT
             ),
             price=req.price if req.price > 0 else None,
             tag=req.tag or f"RE_B_{req.symbol}",
             variety=kite.VARIETY_REGULAR,
         )
-        log.info("[LIVE] CNC order placed: %s x%d → order_id=%s",
-                 req.symbol, req.qty, order_id)
+        log.info(
+            "[LIVE] CNC order placed: %s x%d → order_id=%s",
+            req.symbol,
+            req.qty,
+            order_id,
+        )
         result = OrderResult(
             strategy=req.strategy,
             symbol=req.symbol,
@@ -195,6 +226,7 @@ def _notify_live_order(result: OrderResult, price: float) -> None:
     """Fire-and-forget Telegram notification for Strategy B live orders."""
     try:
         from notifier import notify_strategy_b_order
+
         notify_strategy_b_order(
             symbol=result.symbol,
             qty=result.qty,

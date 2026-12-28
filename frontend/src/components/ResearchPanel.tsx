@@ -1,3 +1,4 @@
+import { authFetch } from '../api'
 import { useState, useEffect } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { PanelHeader } from './PanelHeader'
@@ -97,7 +98,7 @@ export function ResearchPanel() {
     if (regenerating[symbol]) return
     setRegenerating(prev => ({ ...prev, [symbol]: true }))
     try {
-      const res = await fetch(`http://localhost:8765/research/regenerate/${symbol}`, {
+      const res = await authFetch(`http://localhost:8765/research/regenerate/${symbol}`, {
         method: 'POST',
       })
       if (!res.ok) throw new Error('Regeneration failed')
@@ -122,7 +123,7 @@ export function ResearchPanel() {
     if (ratingLoading[key]) return
     setRatingLoading(prev => ({ ...prev, [key]: true }))
     try {
-      const res = await fetch(`http://localhost:8765/research/rate/${symbol}/${dateStr}`, {
+      const res = await authFetch(`http://localhost:8765/research/rate/${symbol}/${dateStr}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rating }),

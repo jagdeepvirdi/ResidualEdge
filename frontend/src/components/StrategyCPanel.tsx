@@ -1,3 +1,4 @@
+import { authFetch } from '../api'
 import { useState, useEffect, useMemo } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { ContextStrip } from './ContextStrip'
@@ -248,7 +249,7 @@ export function StrategyCPanel() {
     setCStages(reset)
 
     try {
-      const res = await fetch('http://localhost:8765/strategy_c/run', { method: 'POST' })
+      const res = await authFetch('http://localhost:8765/strategy_c/run', { method: 'POST' })
       if (!res.ok) throw new Error('Failed to start sweep')
     } catch (err) {
       console.error(err)

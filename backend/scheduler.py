@@ -360,7 +360,11 @@ def job_strategy_b_rebalance() -> None:
         try:
             from notifier import send_message
 
+            from execution import halt
+
             lines = ["📊 <b>Strategy B Monthly Rebalance Plan</b>"]
+            if halt.is_halted():
+                lines.append("⛔ <b>TRADING IS HALTED. Do not act on this plan.</b>")
             if to_buy:
                 lines.append(f"🟢 Buy ({len(to_buy)}): {', '.join(to_buy[:10])}")
             if to_sell:
@@ -386,7 +390,6 @@ def job_intraday_circuit_breaker() -> None:
     log.info("[SCHEDULER] job_intraday_circuit_breaker: checking portfolio P&L")
     try:
         import json
-        from pathlib import Path
         from publisher import publish_event
         from risk.gatekeeper import check_intraday_circuit_breaker
 
@@ -409,7 +412,8 @@ def job_intraday_circuit_breaker() -> None:
         )
 
         if should_halt:
-            halt_path = Path("data/signals/auto_halt.json")
+            from execution.halt import AUTO_HALT_PATH as halt_path
+
             halt_path.parent.mkdir(parents=True, exist_ok=True)
             with open(halt_path, "w", encoding="utf-8") as f:
                 json.dump(
@@ -542,7 +546,6 @@ def _run_and_broadcast_gatekeeper() -> None:
     """
     import html
     import json
-    from pathlib import Path
 
     from notifier import send_message
     from publisher import publish_event
@@ -582,7 +585,8 @@ def _run_and_broadcast_gatekeeper() -> None:
     # Check persisted auto-halt state (written by circuit breaker job)
     auto_halt = False
     auto_halt_reason = ""
-    halt_path = Path("data/signals/auto_halt.json")
+    from execution.halt import AUTO_HALT_PATH as halt_path
+
     if halt_path.exists():
         try:
             with open(halt_path, "r", encoding="utf-8") as f:

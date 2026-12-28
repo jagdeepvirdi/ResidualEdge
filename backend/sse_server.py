@@ -28,6 +28,7 @@ GET  /demo                — fire a fake 12-step pipeline run for testing
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import os
@@ -38,7 +39,11 @@ from typing import AsyncGenerator
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+
+from execution import halt
 from sse_starlette.sse import EventSourceResponse
 from routes.portfolio import router as portfolio_router
 
@@ -52,15 +57,32 @@ log = logging.getLogger(__name__)
 FRONTEND_ORIGIN = "http://localhost:5178"
 HEARTBEAT_INTERVAL = 15  # seconds between keep-alive comments
 
-# Shared secret for POST publish endpoints.  If empty (dev/local mode), auth is skipped.
+# Shared secret for every state-changing request.  The server will not start
+# without it, and with no token configured every such request is refused.
 _INTERNAL_TOKEN: str = os.getenv("SSE_INTERNAL_TOKEN", "")
+
+# Host headers accepted (blocks DNS-rebinding pages from reading local data)
+ALLOWED_HOSTS: list[str] = [
+    h.strip()
+    for h in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if h.strip()
+]
+
+_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+_PROTECTED_GETS = {"/demo"}  # GETs that change what the dashboard shows
+
+
+def _token_ok(token: str | None) -> bool:
+    if not _INTERNAL_TOKEN or token is None:
+        return False
+    return hmac.compare_digest(token.encode(), _INTERNAL_TOKEN.encode())
 
 
 async def _require_internal_token(
     x_internal_token: str | None = Header(default=None),
 ) -> None:
     """Dependency: validate X-Internal-Token header on POST publish endpoints."""
-    if _INTERNAL_TOKEN and x_internal_token != _INTERNAL_TOKEN:
+    if not _token_ok(x_internal_token):
         raise HTTPException(status_code=403, detail="Forbidden")
 
 
@@ -429,6 +451,11 @@ def _initialize_strategy_b_state_from_disk():
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    if not _INTERNAL_TOKEN:
+        raise RuntimeError(
+            "SSE_INTERNAL_TOKEN is empty. Set a long random value in backend/.env "
+            '(python -c "import secrets; print(secrets.token_urlsafe(32))").'
+        )
     workers = int(os.getenv("WEB_CONCURRENCY", "1"))
     if workers > 1:
         log.warning(
@@ -482,12 +509,43 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="ResidualEdge SSE Server", lifespan=lifespan)
 app.include_router(portfolio_router)
 
+
+@app.middleware("http")
+async def _guard_state_changes(request: Request, call_next):
+    """Require the token on every state-changing request, including new routes."""
+    if request.method not in _SAFE_METHODS or request.url.path in _PROTECTED_GETS:
+        if not _token_ok(request.headers.get("x-internal-token")):
+            return JSONResponse({"detail": "Forbidden"}, status_code=403)
+    return await call_next(request)
+
+
+# Added after the guard so CORS wraps it and 403s stay readable by the browser
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_ORIGIN],
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+class HaltRequest(BaseModel):
+    armed: bool
+    reason: str = "Manual kill switch"
+
+
+@app.get("/halt")
+async def get_halt():
+    return halt.status()
+
+
+@app.post("/halt")
+async def set_halt(req: HaltRequest):
+    if req.armed:
+        halt.arm(req.reason)
+    else:
+        halt.clear()
+    return halt.status()
 
 
 @app.get("/events")

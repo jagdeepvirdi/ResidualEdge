@@ -1,3 +1,4 @@
+import { authFetch } from '../api'
 import { useState, useEffect } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { ContextStrip } from './ContextStrip'
@@ -222,7 +223,7 @@ export function StrategyDPanel() {
     setDStages(reset)
 
     try {
-      const res = await fetch('http://localhost:8765/brahma/run', { method: 'POST' })
+      const res = await authFetch('http://localhost:8765/brahma/run', { method: 'POST' })
       if (!res.ok) throw new Error('Failed to start Brahma-AI pipeline')
     } catch (err) {
       console.error(err)
