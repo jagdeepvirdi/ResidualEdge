@@ -157,6 +157,7 @@ def publish_gatekeeper_state(
     auto_halt: bool = False,
     auto_halt_reason: str = "",
     sector_concentration: list[dict] | None = None,
+    holdings_error: str = "",
 ) -> None:
     """Serialize a list of GatekeeperResult and POST to /publish/gatekeeper.
 
@@ -185,6 +186,7 @@ def publish_gatekeeper_state(
         "auto_halt": auto_halt,
         "auto_halt_reason": auto_halt_reason,
         "sector_concentration": sector_concentration or [],
+        "holdings_error": holdings_error,
     }
     _fire_and_forget(f"{config.SSE_SERVER_URL}/publish/gatekeeper", payload)
 

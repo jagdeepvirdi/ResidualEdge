@@ -12,6 +12,7 @@ interface Props {
   autoHalt?: boolean    // true when circuit breaker fired
   autoHaltReason?: string
   sectorConcentration?: SectorConcentrationRow[]  // ACTION-038
+  holdingsError?: string  // set when risk checks could not run
 }
 
 function VolSparkline({ history, thr }: { history: number[]; thr: number }) {
@@ -242,11 +243,25 @@ function KillSwitch({ openOrders, killArmed, onToggleKill, var95, autoHalt, auto
   )
 }
 
-export function RiskGatekeeper({ volRows, openOrders, killArmed, onToggleKill, var95, autoHalt, autoHaltReason, sectorConcentration }: Props) {
+export function RiskGatekeeper({ volRows, openOrders, killArmed, onToggleKill, var95, autoHalt, autoHaltReason, sectorConcentration, holdingsError }: Props) {
   const breachedSectors = (sectorConcentration ?? []).filter(s => s.breached)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {holdingsError && (
+        <div role="alert" style={{
+          background: 'rgba(255,107,107,0.12)', border: '1px solid rgba(255,107,107,0.5)',
+          borderRadius: RADIUS.md, padding: '10px 14px',
+        }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: C.red, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+            Risk checks not running
+          </div>
+          <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.55 }}>
+            {holdingsError}. Import your Strategy B holdings to restore the volatility ceiling and circuit breaker.
+          </div>
+        </div>
+      )}
+
       {/* Sector concentration warning (ACTION-038) */}
       {breachedSectors.length > 0 && (
         <div style={{

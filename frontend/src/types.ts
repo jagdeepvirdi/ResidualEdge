@@ -199,6 +199,7 @@ export interface GatekeeperState {
   var_95_1d?: number       // 1-day 95% portfolio VaR in ₹
   auto_halt?: boolean      // true when intraday circuit breaker has fired
   auto_halt_reason?: string
+  holdings_error?: string  // set when risk checks could not run
   sector_concentration?: SectorConcentrationRow[]  // ACTION-038
 }
 

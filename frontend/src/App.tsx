@@ -82,6 +82,7 @@ interface MiscState {
   var95: number
   autoHalt: boolean
   autoHaltReason: string
+  holdingsError?: string
   sectorConcentration?: import('./types').SectorConcentrationRow[]
 }
 
@@ -233,6 +234,7 @@ export default function App() {
       })),
       var95:                lastGatekeeperState.var_95_1d ?? prev.var95,
       autoHalt,
+      holdingsError:        lastGatekeeperState.holdings_error,
       autoHaltReason:       lastGatekeeperState.auto_halt_reason ?? prev.autoHaltReason,
       sectorConcentration:  lastGatekeeperState.sector_concentration ?? prev.sectorConcentration,
       // Auto-arm kill switch when circuit breaker fires
@@ -613,6 +615,7 @@ export default function App() {
               var95={miscState.var95}
               autoHalt={miscState.autoHalt}
               autoHaltReason={miscState.autoHaltReason}
+              holdingsError={miscState.holdingsError}
               sectorConcentration={miscState.sectorConcentration}
             />
           </ErrorBoundary>

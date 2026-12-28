@@ -74,6 +74,8 @@ async def _require_internal_token(
 
 _queues: list[asyncio.Queue] = []
 _latest_strategy_b_state: StrategyBState | None = None
+# Replayed to new subscribers so a late-opened dashboard still sees risk alerts
+_latest_gatekeeper_entry: dict | None = None
 
 
 async def broadcast(payload: dict, event_type: str | None = None) -> None:
@@ -236,6 +238,10 @@ class GatekeeperState(BaseModel):
     rows: list[GatekeeperRowModel]
     checked_at: str
     sector_concentration: list[SectorConcentrationRow] = []
+    var_95_1d: float = 0.0
+    auto_halt: bool = False
+    auto_halt_reason: str = ""
+    holdings_error: str = ""
 
 
 class PairSignalModel(BaseModel):
@@ -322,6 +328,8 @@ class CapitalTopupRequest(BaseModel):
 
 async def _event_generator(request: Request) -> AsyncGenerator[dict, None]:
     q: asyncio.Queue = asyncio.Queue(maxsize=500)
+    if _latest_gatekeeper_entry is not None:
+        q.put_nowait(_latest_gatekeeper_entry)
     _queues.append(q)
     log.info("SSE client connected  (total=%d)", len(_queues))
     try:
@@ -540,7 +548,10 @@ async def publish_backtest(state: BacktestState):
 @app.post("/publish/gatekeeper", dependencies=[Depends(_require_internal_token)])
 async def publish_gatekeeper(state: GatekeeperState):
     # Named SSE event "gatekeeper" → frontend updates RiskGatekeeper panel
-    await broadcast(state.model_dump(), event_type="gatekeeper")
+    global _latest_gatekeeper_entry
+    payload = state.model_dump()
+    _latest_gatekeeper_entry = {"data": json.dumps(payload), "event": "gatekeeper"}
+    await broadcast(payload, event_type="gatekeeper")
     return {"ok": True, "subscribers": len(_queues)}
 
 

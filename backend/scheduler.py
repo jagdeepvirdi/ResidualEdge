@@ -390,15 +390,12 @@ def job_intraday_circuit_breaker() -> None:
         from publisher import publish_event
         from risk.gatekeeper import check_intraday_circuit_breaker
 
-        holdings_path = Path("data/portfolios/holdings_b.json")
-        if not holdings_path.exists():
-            log.debug(
-                "job_intraday_circuit_breaker: holdings_b.json not found — skipping"
-            )
+        holdings, holdings_error = _load_holdings_b()
+        if holdings_error:
+            message = f"Circuit breaker NOT run. {holdings_error}"
+            log.warning("job_intraday_circuit_breaker: %s", message)
+            publish_event("Intraday P&L Check", "error", message=message)
             return
-
-        with open(holdings_path, "r", encoding="utf-8") as f:
-            holdings = json.load(f)
 
         should_halt, reason, pnl_pct = check_intraday_circuit_breaker(holdings)
 
@@ -510,15 +507,45 @@ def job_coint_health_check() -> None:
 # ---------------------------------------------------------------------------
 
 
+def _load_holdings_b() -> tuple[list[dict], str]:
+    """Read the live Strategy B holdings file.
+
+    Returns:
+        (holdings, error). error is empty on success; otherwise it says why the
+        risk checks have nothing to check.
+    """
+    import json
+    from pathlib import Path
+
+    path = Path("data/portfolios/holdings_b.json")
+    if not path.exists():
+        return [], f"Strategy B holdings file not found: {path.resolve()}"
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as exc:
+        return [], f"Strategy B holdings file unreadable: {path.resolve()} ({exc})"
+    if not isinstance(data, list) or not all(isinstance(h, dict) for h in data):
+        return (
+            [],
+            f"Strategy B holdings file is not a list of holdings: {path.resolve()}",
+        )
+    if not any(h.get("tkr") for h in data):
+        return [], f"Strategy B holdings file has no tickers: {path.resolve()}"
+    return data, ""
+
+
 def _run_and_broadcast_gatekeeper() -> None:
     """Run gatekeeper over Strategy B holdings and POST results to SSE.
 
     Also computes portfolio VaR and includes any active auto-halt state in the broadcast.
     """
+    import html
     import json
     from pathlib import Path
 
-    import config
+    from notifier import send_message
+    from publisher import publish_event
     from risk.gatekeeper import (
         run_gatekeeper,
         compute_portfolio_var,
@@ -526,34 +553,20 @@ def _run_and_broadcast_gatekeeper() -> None:
     )
     from publisher import publish_gatekeeper_state
 
-    # Load holdings from the live holdings file so the gatekeeper checks real capital.
-    holdings_path = Path("data/portfolios/holdings_b.json")
-    holdings: list[dict] = []
-    symbols: list[str] = []
-    if holdings_path.exists():
-        try:
-            with open(holdings_path, "r", encoding="utf-8") as f:
-                holdings = json.load(f)
-            symbols = [h.get("tkr", "") for h in holdings if h.get("tkr")]
-        except Exception as exc:
-            log.warning(
-                "_run_and_broadcast_gatekeeper: could not read holdings_b.json — %s",
-                exc,
-            )
+    # Only ever check real holdings: a substitute list would look like a passing
+    # risk check while live capital goes unchecked.
+    holdings, holdings_error = _load_holdings_b()
+    symbols = [h["tkr"] for h in holdings if h.get("tkr")]
 
-    if not symbols:
-        log.warning(
-            "_run_and_broadcast_gatekeeper: holdings_b.json empty or missing — "
-            "falling back to top-30 Nifty 500 universe"
-        )
-        symbols = config.NIFTY_500_UNIVERSE[:30]
-
-    log.info(
-        "_run_and_broadcast_gatekeeper: checking %d symbols from %s",
-        len(symbols),
-        "holdings_b.json" if holdings_path.exists() else "universe fallback",
-    )
-    results = run_gatekeeper(symbols)
+    if holdings_error:
+        message = f"Risk checks NOT run. {holdings_error}"
+        log.error("_run_and_broadcast_gatekeeper: %s", message)
+        publish_event("Risk Gatekeeper", "error", message=message)
+        send_message(f"⚠️ <b>RISK GATEKEEPER</b>\n{html.escape(message)}")
+        results = []
+    else:
+        log.info("_run_and_broadcast_gatekeeper: checking %d holdings", len(symbols))
+        results = run_gatekeeper(symbols)
 
     # Portfolio VaR (historical simulation, 1-day 95%)
     var_95_1d = 0.0
@@ -595,6 +608,7 @@ def _run_and_broadcast_gatekeeper() -> None:
         auto_halt=auto_halt,
         auto_halt_reason=auto_halt_reason,
         sector_concentration=sector_conc,
+        holdings_error=holdings_error,
     )
 
 
