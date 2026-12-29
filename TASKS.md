@@ -48,7 +48,7 @@ Safety and security items are tracked in a private local file.
 
 ### Fix what is wrong
 
-- [ ] **Fix double split adjustment (confirmed on real data, 2026-12-28).** TATASTEEL adjusted close goes 8.72 (2022-07-27) to 91.21 (2022-07-28). Yahoo closes are already split-adjusted and `normalizer/corporate_actions.py` divides again. Check bonuses the same way.
+- [x] **Fix double split adjustment (confirmed on real data, 2026-12-28).** TATASTEEL adjusted close goes 8.72 (2022-07-27) to 91.21 (2022-07-28). Yahoo closes are already split-adjusted and `normalizer/corporate_actions.py` divides again. Check bonuses the same way. *(2026-12-29: fixed. Checked on a database copy: none of the 57 splits and bonuses inside the price history leaves a jump over 25%. The real `adjusted_prices` is still to be rebuilt, next item.)*
 - [ ] **Rebuild `adjusted_prices`** after the split fix. It covers 53 of 594 symbols and ends 2026-06-16 (raw prices end 2026-06-26). Then refresh raw prices to date.
 - [ ] **Fix the 2 failing tests** in `tests/test_smoke_universe.py` (expected to pass after the rebuild).
 - [ ] **Update dead symbols.** ZOMATO, TATAMOTORS and LTIM no longer quote on NSE; ETERNAL, TMPV, TMCV and LTM do. Confirm each mapping and handle the demerger.
