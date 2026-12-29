@@ -208,10 +208,10 @@ _SAMPLE_ACTIVE: list[dict] = [
         "yf_symbol": "TATASTEEL.NS",
     },
     {
-        "symbol": "TATAMOTORS",
-        "name": "Tata Motors Ltd",
+        "symbol": "TMPV",
+        "name": "Tata Motors Passenger Vehicles Ltd",
         "sector": "Auto",
-        "yf_symbol": "TATAMOTORS.NS",
+        "yf_symbol": "TMPV.NS",
     },
     {
         "symbol": "ADANIPORTS",
@@ -287,10 +287,10 @@ _SAMPLE_ACTIVE: list[dict] = [
         "yf_symbol": "LTTS.NS",
     },
     {
-        "symbol": "ZOMATO",
+        "symbol": "ETERNAL",
         "name": "Zomato Ltd",
         "sector": "Consumer",
-        "yf_symbol": "ZOMATO.NS",
+        "yf_symbol": "ETERNAL.NS",
     },
     {
         "symbol": "NYKAA",
@@ -311,10 +311,10 @@ _SAMPLE_ACTIVE: list[dict] = [
         "yf_symbol": "POLICYBZR.NS",
     },
     {
-        "symbol": "LTIM",
+        "symbol": "LTM",
         "name": "LTIMindtree Ltd",
         "sector": "IT",
-        "yf_symbol": "LTIM.NS",
+        "yf_symbol": "LTM.NS",
     },
     {
         "symbol": "ADANIENT",

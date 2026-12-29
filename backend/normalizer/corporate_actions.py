@@ -18,7 +18,7 @@ those factors are applied only to rows from other sources.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pandas as pd
 from sqlalchemy import select
@@ -31,6 +31,9 @@ log = logging.getLogger(__name__)
 
 # ohlcv_raw sources whose prices already reflect splits and bonuses.
 SPLIT_ADJUSTED_SOURCES = ("yfinance",)
+
+# Confirmed demerger ex-dates for which Yahoo leaves earlier prices unadjusted.
+DEMERGER_EX_DATES: dict[str, tuple[date, ...]] = {"TMPV": (date(2025, 10, 14),)}
 
 
 def compute_adjusted_prices(symbols: list[str] | None = None) -> int:
@@ -96,6 +99,17 @@ def _adjust_symbol(sym: str) -> int:
                     factor = (pre_ex_close - float(ca.amount)) / pre_ex_close
                     if 0 < factor < 1:
                         df.loc[mask, "adj_factor"] *= factor
+
+    # The ex-date open is the market's price without the demerged business.
+    for ex_date in DEMERGER_EX_DATES.get(sym, ()):
+        ex_ts = pd.Timestamp(ex_date)
+        before = df.index < ex_ts
+        if before.any() and ex_ts in df.index and pd.notna(df.at[ex_ts, "open"]):
+            factor = float(df.at[ex_ts, "open"]) / float(
+                df.loc[before, "close"].iloc[-1]
+            )
+            if 0 < factor < 1:
+                df.loc[before, "adj_factor"] *= factor
 
     for col in ("open", "high", "low", "close"):
         df[f"{col}_adj"] = (df[col].astype(float) * df["adj_factor"]).round(4)
