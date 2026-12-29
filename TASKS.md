@@ -70,7 +70,15 @@ NSE's MCP server, checked 2026-12-28: 7,218 symbols, 2021-12-28 to today, **unad
 
 ### Honest backtests
 
-- [ ] **Apply `strategy-b-walk-forward.patch`** and run it on the real database. *Blocked: the patch file is not in the project folder.*
+- [ ] **Apply `strategy-b-walk-forward.patch`** and run it on the real database. *(2026-12-29: patch not found, so written from scratch: `python -m backtest.walk_forward`. It runs on the real database (`--check`); performance not yet viewed, pass marks to be set first.)*
+**Walk-forward pass marks** (agreed 2026-12-29, before any result was seen; all after costs and tax; 2017 to date, ₹25,000, no top-ups; all must pass):
+
+1. Yearly return at least 3 points above Nifty.
+2. Beats Nifty in at least 6 of the 10 years.
+3. Still ahead of Nifty without its best year.
+4. Largest fall no more than 5 points worse than Nifty's.
+5. Top 3 stocks give under 40% of profit.
+
 - [ ] **Point-in-time universe,** including delisted names.
 - [ ] **Make live scoring match the backtest.** Legend holdings, FII z-scores and macro tilts are today-only: remove them or start storing their history.
 - [ ] **Realistic small-account backtest:** whole shares, actual capital and top-ups, brokerage, statutory and demat charges, slippage and tax.

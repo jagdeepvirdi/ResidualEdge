@@ -46,6 +46,9 @@ COST_GST_RATE: float = float(
 COST_BROKERAGE_RS: float = float(
     os.getenv("COST_BROKERAGE_RS", "0")
 )  # ₹ flat per trade
+COST_DP_CHARGE_RS: float = float(
+    os.getenv("COST_DP_CHARGE_RS", "15.93")
+)  # ₹ demat charge per stock sold
 COST_SLIPPAGE_BASE_PCT: float = float(os.getenv("COST_SLIPPAGE_BASE_PCT", "0.03"))
 COST_SLIPPAGE_MIN_PCT: float = float(os.getenv("COST_SLIPPAGE_MIN_PCT", "0.02"))
 COST_SLIPPAGE_MAX_PCT: float = float(os.getenv("COST_SLIPPAGE_MAX_PCT", "0.05"))
