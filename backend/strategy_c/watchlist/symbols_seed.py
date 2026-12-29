@@ -203,14 +203,14 @@ MIDCAP_SUBSET: list[str] = [
     "MRPL",
     "GNFC",
     "GSFC",
-    "MAHINDCIE",
+    "CIEINDIA",
     "SOBHA",
     "THYROCARE",
     "JINDALSAW",
     "GESHIP",
     "JINDALSTL",
     "GRPLTD",
-    "SEQUENT",
+    "VIYASH",
 ]
 
 # ---------------------------------------------------------------------------

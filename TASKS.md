@@ -52,7 +52,7 @@ Safety and security items are tracked in a private local file.
 - [ ] **Rebuild `adjusted_prices`** after the split fix. It covers 53 of 594 symbols and ends 2026-06-16 (raw prices end 2026-06-26). Then refresh raw prices to date. *(2026-12-29: rebuilt, now 594 symbols to 2026-06-26.)* *(2026-12-29: refreshed from Yahoo to 2026-12-29, 577 of 594 symbols. Deleted the 8 stale zero-volume holiday rows in BOSCHLTD, CHOICEIN, CONCORDBIO, JSWDULUX and TECHM and rebuilt.)*
 - [x] **Fix the 2 failing tests** in `tests/test_smoke_universe.py` (expected to pass after the rebuild). *(2026-12-29: both pass after the rebuild; 95 passed, 1 skipped.)*
 - [x] **Update dead symbols.** ZOMATO, TATAMOTORS and LTIM no longer quote on NSE; ETERNAL, TMPV, TMCV and LTM do. Confirm each mapping and handle the demerger. *(2026-12-29: ZOMATO is ETERNAL, LTIM is LTM, TATAMOTORS is TMPV, TMCV added. TMPV's demerger of 2025-10-14 is adjusted. Local database updated with the changes in migration 006; its Alembic version is still 004.)*
-- [ ] **One universe.** Reconcile `data/equity_universe.csv` with `config.NIFTY_500_UNIVERSE` and remove dead symbols.
+- [x] **One universe.** Reconcile `data/equity_universe.csv` with `config.NIFTY_500_UNIVERSE` and remove dead symbols. *(2026-12-29: `config` now reads the CSV, 499 stocks. Migration 007 replaces 7 wrong tickers, deactivates 3 dead ones and restores SUZLON and JPPOWER; its changes are applied to the local database.)*
 - [ ] **Refresh `data/config/legend_holdings.json`** (dated 2025-03-31) or drop it from scoring.
 - [ ] **Repair `strategy_e_latest.json`** (both copies are invalid JSON) and mark placeholder signal and announcement files as samples.
 
