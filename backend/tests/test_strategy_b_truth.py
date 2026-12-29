@@ -45,7 +45,7 @@ def test_dashboard_says_strategy_b_failed_its_backtest():
     panel = Path(__file__).parents[2] / "frontend/src/components/StrategyBPanel.tsx"
     source = panel.read_text(encoding="utf-8")
     assert 'title="Failed backtest"' in source
-    assert "9.33%" in source and "13.13%" in source
+    assert "8.86%" in source and "13.13%" in source
 
 
 def test_a_stock_with_no_dividends_does_not_crash_scoring():

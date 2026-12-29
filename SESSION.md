@@ -20,6 +20,29 @@
 
 ---
 
+## 2026-12-29 — 13-B: data faults and honest backtests
+
+### What changed
+- Fixed double and missing split adjustments, unadjusted history before 1 January, and dividends
+- Retired duplicate and dead tickers (migrations 006-008)
+- Added walk-forward (Strategy B) and long/short (Strategies A and E) backtests
+- Fixed the Docker build and `alembic upgrade head`; merged PRs #1 and #2
+
+### Results (pass marks set before the runs; all failed)
+- A: -2.0% a year. E: -2.7% a year
+- B: 8.86% a year against 13.13% for NIFTYBEES (no top-ups)
+- B with top-ups ends ahead of NIFTYBEES, but leads in only 4 of 10 years
+
+### What's next
+- Fix Strategy E's stop-loss (it never fires) and Strategy A's missing sectors
+- Check demergers (ABFRL, HEG, VEDL, SKF, SANOFI, STRIDES, NIIT) and finish the split cross-check
+- Refresh legend holdings (dated 2025-03-31); TRI benchmark
+
+### Blockers
+None
+
+---
+
 ## 2026-06-21 — UI Polish: StatStrip Scoping, Hypothetical Allocation, Trade Journal & Growth Projections
 
 ### What changed
