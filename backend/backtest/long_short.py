@@ -43,10 +43,6 @@ STT_SELL, STAMP_BUY, EXCHANGE, SEBI = 0.0005, 0.00002, 0.0000183, 0.000001
 BROKERAGE, GST, SLIPPAGE = 20.0, 0.18, 0.0005
 ENTRY_Z, EXIT_Z, STOP_Z = 2.0, 0.5, 3.5
 E_SLOTS, A_SLOTS, A_UNIVERSE = 5, 10, 200
-SECOND_TICKERS = (
-    "BSOFT EIHOTEL INDHOTEL NAUKRI IPCALAB JUBLPHARMA KPITTECH MAZDOCK NAVINFLUOR "
-    "SONATSOFTW UNITEDBRWR VBL ZENSARTECH"
-).split()
 
 
 def order_cost(value: float, side: str) -> float:
@@ -351,7 +347,7 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame]:
         for s, g in raw.dropna().groupby("symbol")
     }
     prices = adj.pivot(index="day", columns="symbol", values="close").sort_index()
-    prices = prices.astype(float).drop(columns=SECOND_TICKERS, errors="ignore")
+    prices = prices.astype(float)
     return prices, pd.DataFrame(value).reindex(prices.index)
 
 

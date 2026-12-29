@@ -57,7 +57,7 @@ Safety and security items are tracked in a private local file.
 - [x] **Repair `strategy_e_latest.json`** (both copies are invalid JSON) and mark placeholder signal and announcement files as samples. *(2026-12-29: a safety test was truncating it on every run. Test and writer fixed, file reset to `[]`, README added to the sample folders.)*
 
 - [x] **Fix Yahoo's unadjusted history before 1 January.** *(2026-12-29: `CGCL`, `CONCOR`, `GPIL`, `MOTILALOFS`, `PARAS`, `TRENT` showed false falls of 21% to 80%; NSE shows none. Corrected in `normalizer/corporate_actions.py`; raw rows unchanged.)*
-- [ ] **Remove 13 duplicate tickers** (same company twice, near-identical prices): BIRLASOFT/BSOFT, EIH/EIHOTEL, IHCL/INDHOTEL, INFOEDGE/NAUKRI, IPCA/IPCALAB, JUBILANT/JUBLPHARMA, KPIT/KPITTECH, MAZAGON/MAZDOCK, NAVINFLUO/NAVINFLUOR, SONATA/SONATSOFTW, UBL/UNITEDBRWR, VARUNBEV/VBL, ZENSAR/ZENSARTECH.
+- [x] **Remove 13 duplicate tickers** (same company twice, near-identical prices): BIRLASOFT/BSOFT, EIH/EIHOTEL, IHCL/INDHOTEL, INFOEDGE/NAUKRI, IPCA/IPCALAB, JUBILANT/JUBLPHARMA, KPIT/KPITTECH, MAZAGON/MAZDOCK, NAVINFLUO/NAVINFLUOR, SONATA/SONATSOFTW, UBL/UNITEDBRWR, VARUNBEV/VBL, ZENSAR/ZENSARTECH. *(2026-12-29: migration 008 keeps the Nifty 500 symbol of each pair.)*
 - [ ] **Finish the split cross-check** for the 13-B gate. *(2026-12-29: spot check only. NSE prices or events were compared for about a dozen stocks; the rest were checked for continuity in our own data. Demergers in ABFRL, HEG, VEDL, SKF, SANOFI, STRIDES and NIIT look unadjusted and are not yet confirmed.)*
 
 ### NSE as a selectable data source (new)

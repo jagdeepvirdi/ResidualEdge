@@ -28,5 +28,5 @@ def test_upgrade_head_on_an_empty_database(tmp_path):
     assert done.returncode == 0, done.stderr[-2000:]
     with sqlite3.connect(db) as conn:
         assert conn.execute("select version_num from alembic_version").fetchone() == (
-            "007",
+            "008",
         )
