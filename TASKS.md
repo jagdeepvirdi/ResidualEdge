@@ -49,8 +49,8 @@ Safety and security items are tracked in a private local file.
 ### Fix what is wrong
 
 - [x] **Fix double split adjustment (confirmed on real data, 2026-12-28).** TATASTEEL adjusted close goes 8.72 (2022-07-27) to 91.21 (2022-07-28). Yahoo closes are already split-adjusted and `normalizer/corporate_actions.py` divides again. Check bonuses the same way. *(2026-12-29: fixed. Checked on a database copy: none of the 57 splits and bonuses inside the price history leaves a jump over 25%. The real `adjusted_prices` is still to be rebuilt, next item.)*
-- [ ] **Rebuild `adjusted_prices`** after the split fix. It covers 53 of 594 symbols and ends 2026-06-16 (raw prices end 2026-06-26). Then refresh raw prices to date.
-- [ ] **Fix the 2 failing tests** in `tests/test_smoke_universe.py` (expected to pass after the rebuild).
+- [ ] **Rebuild `adjusted_prices`** after the split fix. It covers 53 of 594 symbols and ends 2026-06-16 (raw prices end 2026-06-26). Then refresh raw prices to date. *(2026-12-29: rebuilt, now 594 symbols to 2026-06-26.)* *(2026-12-29: refreshed from Yahoo to 2026-12-29, 577 of 594 symbols. Deleted the 8 stale zero-volume holiday rows in BOSCHLTD, CHOICEIN, CONCORDBIO, JSWDULUX and TECHM and rebuilt.)*
+- [x] **Fix the 2 failing tests** in `tests/test_smoke_universe.py` (expected to pass after the rebuild). *(2026-12-29: both pass after the rebuild; 95 passed, 1 skipped.)*
 - [ ] **Update dead symbols.** ZOMATO, TATAMOTORS and LTIM no longer quote on NSE; ETERNAL, TMPV, TMCV and LTM do. Confirm each mapping and handle the demerger.
 - [ ] **One universe.** Reconcile `data/equity_universe.csv` with `config.NIFTY_500_UNIVERSE` and remove dead symbols.
 - [ ] **Refresh `data/config/legend_holdings.json`** (dated 2025-03-31) or drop it from scoring.
