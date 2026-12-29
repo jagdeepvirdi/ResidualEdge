@@ -24,7 +24,7 @@ from sqlalchemy import select
 from db.connection import get_engine
 from db.models import (
     adjusted_prices,
-    dividend_ledger,
+    corporate_actions,
     equities,
     log_features,
 )
@@ -75,31 +75,28 @@ def _load_price_series() -> dict[str, pd.Series]:
 
 
 def _load_dividend_series() -> dict[str, pd.DataFrame]:
-    """Load dividend_ledger per symbol (ex_date, amount_per_share, cash_credited, payout_date)."""
+    """
+    Load dividends already ex-dated, per symbol (ex_date, amount_per_share).
+
+    Read from corporate_actions, which every fetch updates; dividend_ledger is
+    filled by a separate step and can lag behind.
+    """
     with get_engine().connect() as conn:
         rows = conn.execute(
             select(
-                dividend_ledger.c.symbol,
-                dividend_ledger.c.ex_date,
-                dividend_ledger.c.payout_date,
-                dividend_ledger.c.amount_per_share,
-                dividend_ledger.c.cash_credited,
-            ).order_by(dividend_ledger.c.ex_date)
+                corporate_actions.c.symbol,
+                corporate_actions.c.ex_date,
+                corporate_actions.c.amount,
+            )
+            .where(corporate_actions.c.action_type == "dividend")
+            .where(corporate_actions.c.ex_date <= date.today())
+            .order_by(corporate_actions.c.ex_date)
         ).fetchall()
 
     if not rows:
         return {}
 
-    df = pd.DataFrame(
-        rows,
-        columns=[
-            "symbol",
-            "ex_date",
-            "payout_date",
-            "amount_per_share",
-            "cash_credited",
-        ],
-    )
+    df = pd.DataFrame(rows, columns=["symbol", "ex_date", "amount_per_share"])
     df["ex_date"] = pd.to_datetime(df["ex_date"])
     df["amount_per_share"] = pd.to_numeric(df["amount_per_share"], errors="coerce")
     out: dict[str, pd.DataFrame] = {}
@@ -154,6 +151,9 @@ def _div_features(
     as_of: date | None = None,
 ) -> tuple[float, float, float]:
     """Return (div_yield, div_consistency, div_growth) as of a date (default today)."""
+    if div_df.empty:
+        return 0.0, 0.0, 0.0
+
     today = as_of or date.today()
     cutoff_12m = pd.Timestamp(today - timedelta(days=365))
     cutoff_5y = pd.Timestamp(today - timedelta(days=365 * _LOOKBACK_YEARS))

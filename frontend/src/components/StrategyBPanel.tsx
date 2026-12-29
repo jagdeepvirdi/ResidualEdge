@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { PanelHeader } from './PanelHeader'
 import { ContextStrip } from './ContextStrip'
+import { Banner } from './Banner'
 import type { Holding, DividendRow, LedgerRow, OvbFlag } from '../types'
 
 interface Props {
@@ -662,6 +663,13 @@ export function StrategyBPanel({
         description="Elastic-Net regression ranks NSE stocks on dividend consistency, yield, growth, market cap, ADTV, momentum, and volatility. Top 15 stocks receive capital allocated in proportion to their EN score, capped at 15% per stock, rebalanced monthly."
         stats={stats}
       />
+
+      <div style={{ margin: '10px 16px 0' }}>
+        <Banner tone="error" title="Failed backtest">
+          Walk-forward, 2017 to 29 Dec 2026, after costs and tax: 9.28% a year against 13.13% for a Nifty 50 ETF.
+          It tests price, dividend and liquidity signals only. Do not invest on these rankings.
+        </Banner>
+      </div>
 
       {/* Thesis Alert Banner (from research briefs) */}
       {thesisAlerts.length > 0 && (
