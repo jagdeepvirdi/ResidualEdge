@@ -2,6 +2,7 @@
 Fetches macro / benchmark indices from yfinance.
 Used by the OVB scanner as control variables in the long-form regression.
 """
+
 import logging
 from datetime import datetime, timezone
 
@@ -12,34 +13,35 @@ import config
 from db.connection import get_engine
 from db.models import macro_data
 from db.upsert import upsert_rows
+from ingestion.dates import yf_end_date
 from yf_session import get_session
 
 log = logging.getLogger(__name__)
 
 MACRO_TICKERS: list[str] = [
-    "^NSEI",      # Nifty 50 — primary market factor
-    "^NSEBANK",   # Nifty Bank — Financials sector proxy
-    "^CNXIT",     # Nifty IT
-    "^CNXAUTO",   # Nifty Auto
-    "^CNXPHARMA", # Nifty Pharma
-    "^CNXFMCG",   # Nifty FMCG
+    "^NSEI",  # Nifty 50 — primary market factor
+    "^NSEBANK",  # Nifty Bank — Financials sector proxy
+    "^CNXIT",  # Nifty IT
+    "^CNXAUTO",  # Nifty Auto
+    "^CNXPHARMA",  # Nifty Pharma
+    "^CNXFMCG",  # Nifty FMCG
     "^CNXMETAL",  # Nifty Metal
     "^INDIAVIX",  # India VIX — volatility control
-    "USDINR=X",   # USD/INR — currency control
-    "CL=F",       # Crude Oil WTI — commodity / macro control
+    "USDINR=X",  # USD/INR — currency control
+    "CL=F",  # Crude Oil WTI — commodity / macro control
 ]
 
 SECTOR_TO_MACRO: dict[str, str] = {
-    "IT":          "^CNXIT",
-    "Financials":  "^NSEBANK",
-    "Auto":        "^CNXAUTO",
-    "Healthcare":  "^CNXPHARMA",
-    "FMCG":        "^CNXFMCG",
-    "Materials":   "^CNXMETAL",
-    "Energy":      "^NSEI",
-    "Utilities":   "^NSEI",
-    "Telecom":     "^NSEI",
-    "Consumer":    "^CNXFMCG",
+    "IT": "^CNXIT",
+    "Financials": "^NSEBANK",
+    "Auto": "^CNXAUTO",
+    "Healthcare": "^CNXPHARMA",
+    "FMCG": "^CNXFMCG",
+    "Materials": "^CNXMETAL",
+    "Energy": "^NSEI",
+    "Utilities": "^NSEI",
+    "Telecom": "^NSEI",
+    "Consumer": "^CNXFMCG",
     "Industrials": "^NSEI",
     "Real Estate": "^NSEI",
 }
@@ -48,7 +50,11 @@ SECTOR_TO_MACRO: dict[str, str] = {
 def _extract_closes(df: pd.DataFrame, tickers: list[str]) -> dict[str, pd.Series]:
     """Return {ticker: close_series} from yfinance 1.x (Price, Ticker) MultiIndex."""
     if not isinstance(df.columns, pd.MultiIndex):
-        return {tickers[0]: df["Close"].dropna()} if tickers and "Close" in df.columns else {}
+        return (
+            {tickers[0]: df["Close"].dropna()}
+            if tickers and "Close" in df.columns
+            else {}
+        )
 
     level0 = set(df.columns.get_level_values(0).unique())
     price_fields = {"Open", "High", "Low", "Close", "Volume", "Adj Close"}
@@ -71,9 +77,9 @@ def _extract_closes(df: pd.DataFrame, tickers: list[str]) -> dict[str, pd.Series
 
 
 def fetch_macro_data() -> int:
-    start   = config.DATA_START_DATE
-    end     = config.DATA_END_DATE or datetime.now().strftime("%Y-%m-%d")
-    now     = datetime.now(tz=timezone.utc)
+    start = config.DATA_START_DATE
+    end = yf_end_date()
+    now = datetime.now(tz=timezone.utc)
     session = get_session()
 
     log.info("Fetching %d macro tickers %s → %s", len(MACRO_TICKERS), start, end)
@@ -101,22 +107,26 @@ def fetch_macro_data() -> int:
     for ticker, series in ticker_closes.items():
         if series.empty:
             continue
-        ret  = series.pct_change()
+        ret = series.pct_change()
         rows: list[dict] = []
         for dt, close_val in series.items():
             r = ret.loc[dt]
-            rows.append({
-                "ticker":       ticker,
-                "trade_date":   dt.date(),
-                "close":        float(close_val),
-                "daily_return": float(r) if pd.notna(r) else None,
-                "source":       "yfinance",
-                "ingested_at":  now,
-            })
+            rows.append(
+                {
+                    "ticker": ticker,
+                    "trade_date": dt.date(),
+                    "close": float(close_val),
+                    "daily_return": float(r) if pd.notna(r) else None,
+                    "source": "yfinance",
+                    "ingested_at": now,
+                }
+            )
         if rows:
             with get_engine().begin() as conn:
                 upsert_rows(
-                    conn, macro_data, rows,
+                    conn,
+                    macro_data,
+                    rows,
                     conflict_cols=["ticker", "trade_date"],
                     update_cols=["close", "daily_return", "ingested_at"],
                 )

@@ -12,7 +12,9 @@ KITE_API_KEY: str = os.getenv("KITE_API_KEY", "")
 KITE_ACCESS_TOKEN: str = os.getenv("KITE_ACCESS_TOKEN", "")
 
 DATA_START_DATE: str = os.getenv("DATA_START_DATE", "2015-01-01")
-DATA_END_DATE: str = os.getenv("DATA_END_DATE", "")  # empty → today
+DATA_END_DATE: str = os.getenv(
+    "DATA_END_DATE", ""
+)  # last day to fetch; empty → latest completed day
 
 OVB_WINDOW_DAYS: int = int(os.getenv("OVB_WINDOW_DAYS", "252"))
 OVB_FLAG_THRESHOLD: float = float(os.getenv("OVB_FLAG_THRESHOLD", "0.10"))
