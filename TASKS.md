@@ -70,7 +70,7 @@ NSE's MCP server, checked 2026-12-28: 7,218 symbols, 2021-12-28 to today, **unad
 
 ### Honest backtests
 
-- [ ] **Apply `strategy-b-walk-forward.patch`** and run it on the real database. *(2026-12-29: patch not found, so written from scratch: `python -m backtest.walk_forward`. It runs on the real database (`--check`); performance not yet viewed, pass marks to be set first.)*
+- [x] **Apply `strategy-b-walk-forward.patch`** and run it on the real database. *(2026-12-29: patch not found, so written from scratch: `python -m backtest.walk_forward`. Result, 2017 to 2026-12-29: **failed the pass marks** (2 of 5). 9.28% a year against 13.13% for NIFTYBEES; beat it in 3 of 10 years; behind without its best year; largest fall 29% against 36%; top 3 stocks 30% of profit.)*
 **Walk-forward pass marks** (agreed 2026-12-29, before any result was seen; all after costs and tax; 2017 to date, ₹25,000, no top-ups; all must pass):
 
 1. Yearly return at least 3 points above Nifty.
