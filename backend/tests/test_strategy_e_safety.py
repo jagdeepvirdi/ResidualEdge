@@ -8,9 +8,11 @@ Run:
     cd backend
     python -m pytest tests/test_strategy_e_safety.py -v
 """
+
 from __future__ import annotations
 
 import os
+import tempfile
 import socket
 import sys
 import unittest
@@ -18,15 +20,17 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import strategy_e.engine         # noqa: E402
+import strategy_e.engine  # noqa: E402
 import strategy_e.paper_tracker  # noqa: E402
 
-_KITE_HOSTS = frozenset({
-    "api.kite.trade",
-    "kite.trade",
-    "ws.kite.trade",
-    "kite.zerodha.com",
-})
+_KITE_HOSTS = frozenset(
+    {
+        "api.kite.trade",
+        "kite.trade",
+        "ws.kite.trade",
+        "kite.zerodha.com",
+    }
+)
 
 
 def _blocking_connect_factory():
@@ -46,6 +50,12 @@ def _blocking_connect_factory():
 
 
 class TestStrategyESafety(unittest.TestCase):
+    def setUp(self):
+        # run_strategy_e() writes under the current folder; keep it off real files
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp.name)
 
     def test_live_orders_disabled_constant(self):
         """STRATEGY_E_LIVE_ORDERS_ENABLED must be False — hardcoded, not from env."""
@@ -57,6 +67,7 @@ class TestStrategyESafety(unittest.TestCase):
     def test_assert_paper_only_raises_if_flag_set(self):
         """_assert_paper_only() must raise RuntimeError if the flag is ever True."""
         import strategy_e.paper_tracker as pt
+
         original = pt.STRATEGY_E_LIVE_ORDERS_ENABLED
         try:
             pt.STRATEGY_E_LIVE_ORDERS_ENABLED = True
@@ -95,8 +106,12 @@ class TestStrategyESafety(unittest.TestCase):
         mock_pair = MagicMock()
         mock_pair.pair_id = "JINDALSTEL_TATASTEEL"
         _mock_pairs.return_value = [mock_pair]
-        _mock_signals.return_value = [MagicMock(signal="LONG_A_SHORT_B", pair_id="JINDALSTEL_TATASTEEL")]
-        _mock_positions.return_value = [{"pair_id": "JINDALSTEL_TATASTEEL", "status": "open"}]
+        _mock_signals.return_value = [
+            MagicMock(signal="LONG_A_SHORT_B", pair_id="JINDALSTEL_TATASTEEL")
+        ]
+        _mock_positions.return_value = [
+            {"pair_id": "JINDALSTEL_TATASTEEL", "status": "open"}
+        ]
 
         from strategy_e.engine import run_strategy_e
 
@@ -116,10 +131,13 @@ class TestStrategyESafety(unittest.TestCase):
 
         sentinel = MagicMock(name="kiteconnect_sentinel")
 
-        with patch.dict("sys.modules", {
-            "kiteconnect": sentinel,
-            "kiteconnect.KiteConnect": MagicMock(),
-        }):
+        with patch.dict(
+            "sys.modules",
+            {
+                "kiteconnect": sentinel,
+                "kiteconnect.KiteConnect": MagicMock(),
+            },
+        ):
             try:
                 import strategy_e.engine  # noqa: F401
             except ImportError:

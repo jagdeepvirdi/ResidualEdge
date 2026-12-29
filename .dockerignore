@@ -1,0 +1,21 @@
+# Secrets, holdings and databases stay on this machine.
+**/.env
+**/.env.*
+!**/.env.example
+**/*.db
+**/*.db-*
+**/data/portfolios
+**/*.local.*
+
+# Not needed to run the backend.
+.git
+sessions
+frontend
+backend/backtest_reports
+**/data/logs
+**/data/cache
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/node_modules

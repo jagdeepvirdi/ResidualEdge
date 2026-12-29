@@ -49,12 +49,16 @@ Safety and security items are tracked in a private local file.
 ### Fix what is wrong
 
 - [x] **Fix double split adjustment (confirmed on real data, 2026-12-28).** TATASTEEL adjusted close goes 8.72 (2022-07-27) to 91.21 (2022-07-28). Yahoo closes are already split-adjusted and `normalizer/corporate_actions.py` divides again. Check bonuses the same way. *(2026-12-29: fixed. Checked on a database copy: none of the 57 splits and bonuses inside the price history leaves a jump over 25%. The real `adjusted_prices` is still to be rebuilt, next item.)*
-- [ ] **Rebuild `adjusted_prices`** after the split fix. It covers 53 of 594 symbols and ends 2026-06-16 (raw prices end 2026-06-26). Then refresh raw prices to date. *(2026-12-29: rebuilt, now 594 symbols to 2026-06-26.)* *(2026-12-29: refreshed from Yahoo to 2026-12-29, 577 of 594 symbols. Deleted the 8 stale zero-volume holiday rows in BOSCHLTD, CHOICEIN, CONCORDBIO, JSWDULUX and TECHM and rebuilt.)*
+- [x] **Rebuild `adjusted_prices`** after the split fix. It covers 53 of 594 symbols and ends 2026-06-16 (raw prices end 2026-06-26). Then refresh raw prices to date. *(2026-12-29: rebuilt, now 594 symbols to 2026-06-26.)* *(2026-12-29: refreshed from Yahoo to 2026-12-29, 577 of 594 symbols. Deleted the 8 stale zero-volume holiday rows in BOSCHLTD, CHOICEIN, CONCORDBIO, JSWDULUX and TECHM and rebuilt.)* *(2026-12-29: 575 of 582 active stocks reach 2026-12-29; 7 are a few days behind.)*
 - [x] **Fix the 2 failing tests** in `tests/test_smoke_universe.py` (expected to pass after the rebuild). *(2026-12-29: both pass after the rebuild; 95 passed, 1 skipped.)*
 - [x] **Update dead symbols.** ZOMATO, TATAMOTORS and LTIM no longer quote on NSE; ETERNAL, TMPV, TMCV and LTM do. Confirm each mapping and handle the demerger. *(2026-12-29: ZOMATO is ETERNAL, LTIM is LTM, TATAMOTORS is TMPV, TMCV added. TMPV's demerger of 2025-10-14 is adjusted. Local database updated with the changes in migration 006; its Alembic version is still 004.)*
 - [x] **One universe.** Reconcile `data/equity_universe.csv` with `config.NIFTY_500_UNIVERSE` and remove dead symbols. *(2026-12-29: `config` now reads the CSV, 499 stocks. Migration 007 replaces 7 wrong tickers, deactivates 3 dead ones and restores SUZLON and JPPOWER; its changes are applied to the local database.)*
-- [ ] **Refresh `data/config/legend_holdings.json`** (dated 2025-03-31) or drop it from scoring.
-- [ ] **Repair `strategy_e_latest.json`** (both copies are invalid JSON) and mark placeholder signal and announcement files as samples.
+- [ ] **Refresh `data/config/legend_holdings.json`** (dated 2025-03-31) or drop it from scoring. *(2026-12-29: now loads from any folder, so it counts in live scoring again. The holdings are still the 2025-03-31 ones.)*
+- [x] **Repair `strategy_e_latest.json`** (both copies are invalid JSON) and mark placeholder signal and announcement files as samples. *(2026-12-29: a safety test was truncating it on every run. Test and writer fixed, file reset to `[]`, README added to the sample folders.)*
+
+- [x] **Fix Yahoo's unadjusted history before 1 January.** *(2026-12-29: `CGCL`, `CONCOR`, `GPIL`, `MOTILALOFS`, `PARAS`, `TRENT` showed false falls of 21% to 80%; NSE shows none. Corrected in `normalizer/corporate_actions.py`; raw rows unchanged.)*
+- [x] **Remove 13 duplicate tickers** (same company twice, near-identical prices): BIRLASOFT/BSOFT, EIH/EIHOTEL, IHCL/INDHOTEL, INFOEDGE/NAUKRI, IPCA/IPCALAB, JUBILANT/JUBLPHARMA, KPIT/KPITTECH, MAZAGON/MAZDOCK, NAVINFLUO/NAVINFLUOR, SONATA/SONATSOFTW, UBL/UNITEDBRWR, VARUNBEV/VBL, ZENSAR/ZENSARTECH. *(2026-12-29: migration 008 keeps the Nifty 500 symbol of each pair.)*
+- [ ] **Finish the split cross-check** for the 13-B gate. *(2026-12-29: spot check only. NSE prices or events were compared for about a dozen stocks; the rest were checked for continuity in our own data. Demergers in ABFRL, HEG, VEDL, SKF, SANOFI, STRIDES and NIIT look unadjusted and are not yet confirmed.)*
 
 ### NSE as a selectable data source (new)
 
@@ -70,7 +74,7 @@ NSE's MCP server, checked 2026-12-28: 7,218 symbols, 2021-12-28 to today, **unad
 
 ### Honest backtests
 
-- [x] **Apply `strategy-b-walk-forward.patch`** and run it on the real database. *(2026-12-29: patch not found, so written from scratch: `python -m backtest.walk_forward`. Result, 2017 to 2026-12-29: **failed the pass marks** (2 of 5). 9.28% a year against 13.13% for NIFTYBEES; beat it in 3 of 10 years; behind without its best year; largest fall 29% against 36%; top 3 stocks 30% of profit.)*
+- [x] **Apply `strategy-b-walk-forward.patch`** and run it on the real database. *(2026-12-29: patch not found, so written from scratch: `python -m backtest.walk_forward`. Result, 2017 to 2026-12-29: **failed the pass marks** (2 of 5). 9.28% a year against 13.13% for NIFTYBEES; beat it in 3 of 10 years; behind without its best year; largest fall 29% against 36%; top 3 stocks 30% of profit.)* *(2026-12-29: rerun after the 1 January price fix: 9.33% a year, still failed.)*
 **Walk-forward pass marks** (agreed 2026-12-29, before any result was seen; all after costs and tax; 2017 to date, ₹25,000, no top-ups; all must pass):
 
 1. Yearly return at least 3 points above Nifty.
@@ -79,12 +83,24 @@ NSE's MCP server, checked 2026-12-28: 7,218 symbols, 2021-12-28 to today, **unad
 4. Largest fall no more than 5 points worse than Nifty's.
 5. Top 3 stocks give under 40% of profit.
 
+**Strategy A and E pass marks** (agreed 2026-12-29, before any result was seen; each strategy on a notional ₹10 lakh with futures for short legs; settings chosen from past data only; tested 2019 to date; all after costs and tax; all must pass):
+
+1. At least 10% a year on the capital tied up, including margin.
+2. Positive in at least 6 of the 8 years.
+3. Still above 6.5% a year without its best year.
+4. Largest fall no worse than 15%.
+5. Beta to Nifty within ±0.15.
+6. Top 3 stocks or pairs give under 40% of profit.
+7. At least 100 trades.
+
 - [ ] **Point-in-time universe,** including delisted names.
 - [ ] **Make live scoring match the backtest.** Legend holdings, FII z-scores and macro tilts are today-only: remove them or start storing their history.
 - [ ] **Realistic small-account backtest:** whole shares, actual capital and top-ups, brokerage, statutory and demat charges, slippage and tax.
-- [ ] **Benchmark against Nifty 50 Total Return.**
+- [ ] **Benchmark against Nifty 50 Total Return.** *(2026-12-29: the walk-forward uses NIFTYBEES as a stand-in and accepts `--benchmark-csv`. Not yet run against the index itself.)*
 - [ ] **Park C, D and E** under a labelled experiments area in the UI until B is proven.
-- [ ] **Strategy A and E out of sample:** choose pairs and hedge ratios from past data only, include costs.
+- [x] **Strategy A and E out of sample:** choose pairs and hedge ratios from past data only, include costs. *(2026-12-29: `python -m backtest.long_short`. **Both failed**, 2 of 7 marks each, 2019 to date. A: -2.1% a year; 4.6 lakh profit before 5.7 lakh costs. E: -2.7% a year; 0.3 lakh before 2.3 lakh costs.)*
+- [ ] **Fix Strategy E's stop-loss.** `compute_signals` checks entry before stop, so `STOP` is never produced.
+- [ ] **Strategy A has no sectors to work with:** `equities.sector` is filled for 2 of 582 stocks, so live pairing is close to empty.
 
 ## 13-C: Claude in the research loop
 

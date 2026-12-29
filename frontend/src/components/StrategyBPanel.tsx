@@ -666,7 +666,7 @@ export function StrategyBPanel({
 
       <div style={{ margin: '10px 16px 0' }}>
         <Banner tone="error" title="Failed backtest">
-          Walk-forward, 2017 to 29 Dec 2026, after costs and tax: 9.28% a year against 13.13% for a Nifty 50 ETF.
+          Walk-forward, 2017 to 29 Dec 2026, after costs and tax: 9.33% a year against 13.13% for a Nifty 50 ETF.
           It tests price, dividend and liquidity signals only. Do not invest on these rankings.
         </Banner>
       </div>

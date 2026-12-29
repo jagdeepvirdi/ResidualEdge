@@ -36,6 +36,48 @@ SPLIT_ADJUSTED_SOURCES = ("yfinance",)
 DEMERGER_EX_DATES: dict[str, tuple[date, ...]] = {"TMPV": (date(2025, 10, 14),)}
 
 
+# Yahoo returns these unadjusted before 1 January of the split year and adjusted
+# from then on. Each was checked against NSE, which shows no fall on that date.
+# Value: (first adjusted date, factor the earlier prices are too high by).
+UNADJUSTED_BEFORE: dict[str, tuple[date, float]] = {
+    "CGCL": (date(2024, 1, 1), 4.0),
+    "CONCOR": (date(2025, 1, 1), 1.25),
+    "GPIL": (date(2024, 1, 1), 5.0),
+    "MOTILALOFS": (date(2024, 1, 1), 4.0),
+    "PARAS": (date(2025, 1, 1), 2.0),
+    "TRENT": (date(2026, 1, 1), 1.5),
+}
+
+
+def repair_yahoo_splice(df: pd.DataFrame, sym: str) -> pd.DataFrame:
+    """
+    Put a date-indexed raw price frame on one split basis.
+
+    Applied only while the false fall is present, so a corrected download from
+    Yahoo is not adjusted a second time.
+    """
+    if sym not in UNADJUSTED_BEFORE:
+        return df
+    start, factor = UNADJUSTED_BEFORE[sym]
+    before = df.index < pd.Timestamp(start)
+    if not before.any() or before.all():
+        return df
+    jump = float(df.loc[~before, "close"].iloc[0]) / float(
+        df.loc[before, "close"].iloc[-1]
+    )
+    if abs(jump * factor - 1) > 0.15:
+        return df
+
+    out = df.copy()
+    for col in ("open", "high", "low", "close"):
+        if col in out:
+            out[col] = out[col].astype(float)
+            out.loc[before, col] /= factor
+    out["volume"] = out["volume"].astype(float)
+    out.loc[before, "volume"] *= factor
+    return out
+
+
 def compute_adjusted_prices(symbols: list[str] | None = None) -> int:
     engine = get_engine()
     if symbols is None:
@@ -74,6 +116,7 @@ def _adjust_symbol(sym: str) -> int:
     df = pd.DataFrame([r._asdict() for r in raw])
     df["trade_date"] = pd.to_datetime(df["trade_date"])
     df = df.set_index("trade_date").sort_index()
+    df = repair_yahoo_splice(df, sym)
     df["adj_factor"] = 1.0
     needs_split_adj = ~df["source"].isin(SPLIT_ADJUSTED_SOURCES)
 
