@@ -12,8 +12,9 @@ For each active equity in the DB, compute:
 
 All values are floats; NaN is acceptable (handled in scorer).
 """
+
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 import numpy as np
@@ -23,7 +24,7 @@ from sqlalchemy import select
 from db.connection import get_engine
 from db.models import (
     adjusted_prices,
-    dividend_ledger,
+    corporate_actions,
     equities,
     log_features,
 )
@@ -39,15 +40,15 @@ class StockFeatures:
     symbol: str
     current_price: float
     div_yield: float
-    div_consistency: float          # 0 – 1
-    div_growth: float               # normalised; can be negative
+    div_consistency: float  # 0 – 1
+    div_growth: float  # normalised; can be negative
     log_mktcap: float | None
     log_adtv: float | None
     momentum_1y: float
     volatility_252d: float
     # Priority 4-A/4-B enhancements (default 0.0 for backward compat)
-    dharma_score: float = 0.0       # 0–1; Buffett quality + legend conviction
-    fii_z_score: float = 0.0        # rolling 20d net FII volume z-score
+    dharma_score: float = 0.0  # 0–1; Buffett quality + legend conviction
+    fii_z_score: float = 0.0  # rolling 20d net FII volume z-score
 
 
 def _load_price_series() -> dict[str, pd.Series]:
@@ -74,22 +75,28 @@ def _load_price_series() -> dict[str, pd.Series]:
 
 
 def _load_dividend_series() -> dict[str, pd.DataFrame]:
-    """Load dividend_ledger per symbol (ex_date, amount_per_share, cash_credited, payout_date)."""
+    """
+    Load dividends already ex-dated, per symbol (ex_date, amount_per_share).
+
+    Read from corporate_actions, which every fetch updates; dividend_ledger is
+    filled by a separate step and can lag behind.
+    """
     with get_engine().connect() as conn:
         rows = conn.execute(
             select(
-                dividend_ledger.c.symbol,
-                dividend_ledger.c.ex_date,
-                dividend_ledger.c.payout_date,
-                dividend_ledger.c.amount_per_share,
-                dividend_ledger.c.cash_credited,
-            ).order_by(dividend_ledger.c.ex_date)
+                corporate_actions.c.symbol,
+                corporate_actions.c.ex_date,
+                corporate_actions.c.amount,
+            )
+            .where(corporate_actions.c.action_type == "dividend")
+            .where(corporate_actions.c.ex_date <= date.today())
+            .order_by(corporate_actions.c.ex_date)
         ).fetchall()
 
     if not rows:
         return {}
 
-    df = pd.DataFrame(rows, columns=["symbol", "ex_date", "payout_date", "amount_per_share", "cash_credited"])
+    df = pd.DataFrame(rows, columns=["symbol", "ex_date", "amount_per_share"])
     df["ex_date"] = pd.to_datetime(df["ex_date"])
     df["amount_per_share"] = pd.to_numeric(df["amount_per_share"], errors="coerce")
     out: dict[str, pd.DataFrame] = {}
@@ -113,7 +120,9 @@ def _load_log_features() -> dict[str, tuple[float | None, float | None]]:
     if not rows:
         return {}
 
-    df = pd.DataFrame(rows, columns=["symbol", "trade_date", "log_market_cap", "log_adtv"])
+    df = pd.DataFrame(
+        rows, columns=["symbol", "trade_date", "log_market_cap", "log_adtv"]
+    )
     df[["log_market_cap", "log_adtv"]] = df[["log_market_cap", "log_adtv"]].apply(
         pd.to_numeric, errors="coerce"
     )
@@ -139,9 +148,13 @@ def _div_features(
     sym: str,
     div_df: pd.DataFrame,
     current_price: float,
+    as_of: date | None = None,
 ) -> tuple[float, float, float]:
-    """Return (div_yield, div_consistency, div_growth)."""
-    today = date.today()
+    """Return (div_yield, div_consistency, div_growth) as of a date (default today)."""
+    if div_df.empty:
+        return 0.0, 0.0, 0.0
+
+    today = as_of or date.today()
     cutoff_12m = pd.Timestamp(today - timedelta(days=365))
     cutoff_5y = pd.Timestamp(today - timedelta(days=365 * _LOOKBACK_YEARS))
 
@@ -194,7 +207,11 @@ def _price_features(prices: pd.Series) -> tuple[float, float, float]:
         momentum_1y = float(prices.iloc[-1] / prices.iloc[0] - 1)
         daily_ret = prices.pct_change().dropna()
 
-    vol = float(daily_ret.std() * np.sqrt(_ANNUAL_TRADING_DAYS)) if len(daily_ret) > 5 else 0.0
+    vol = (
+        float(daily_ret.std() * np.sqrt(_ANNUAL_TRADING_DAYS))
+        if len(daily_ret) > 5
+        else 0.0
+    )
     return current_price, momentum_1y, vol
 
 
@@ -218,7 +235,7 @@ def extract_features() -> list[StockFeatures]:
 
     # Batch-fetch Dharma scores and FII z-scores (graceful empty-dict fallback)
     dharma_map = compute_dharma_scores(active_with_prices)
-    fii_map    = get_fii_z_scores()
+    fii_map = get_fii_z_scores()
 
     results: list[StockFeatures] = []
 
@@ -235,19 +252,21 @@ def extract_features() -> list[StockFeatures]:
 
         lmc, ladtv = log_map.get(sym, (None, None))
 
-        results.append(StockFeatures(
-            symbol=sym,
-            current_price=current_price,
-            div_yield=dy,
-            div_consistency=dc,
-            div_growth=dg,
-            log_mktcap=lmc,
-            log_adtv=ladtv,
-            momentum_1y=momentum_1y,
-            volatility_252d=vol,
-            dharma_score=dharma_map.get(sym, 0.0),
-            fii_z_score=fii_map.get(sym, 0.0),
-        ))
+        results.append(
+            StockFeatures(
+                symbol=sym,
+                current_price=current_price,
+                div_yield=dy,
+                div_consistency=dc,
+                div_growth=dg,
+                log_mktcap=lmc,
+                log_adtv=ladtv,
+                momentum_1y=momentum_1y,
+                volatility_252d=vol,
+                dharma_score=dharma_map.get(sym, 0.0),
+                fii_z_score=fii_map.get(sym, 0.0),
+            )
+        )
 
     log.info("Strategy B features: %d active symbols extracted", len(results))
     return results

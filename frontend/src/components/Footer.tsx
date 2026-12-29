@@ -53,11 +53,9 @@ export function Footer({ clock, uptimeSec }: Props) {
       }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
           <span style={{ width: 6, height: 6, borderRadius: '50%', background: C.gold, display: 'inline-block' }} />
-          <span style={{ color: C.textSub }}>residual-edge</span> v2.4.1 · build a3f9c1
+          <span style={{ color: C.textSub }}>residual-edge</span>
         </span>
-        <span>access_token renewed: <span style={{ color: '#34d27b' }}>06:00:04 IST</span></span>
-        <span>last cron sync: <span style={{ color: C.textMuted }}>09:00:11 IST</span></span>
-        <span style={{ marginLeft: 'auto' }}>uptime <span style={{ color: C.textMuted }}>{uptimeStr}</span></span>
+        <span style={{ marginLeft: 'auto' }}>page open <span style={{ color: C.textMuted }}>{uptimeStr}</span></span>
         <span>clock <span style={{ color: C.textMuted }}>{clock} IST</span></span>
       </footer>
 

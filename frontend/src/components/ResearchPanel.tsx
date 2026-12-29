@@ -1,3 +1,4 @@
+import { authFetch } from '../api'
 import { useState, useEffect } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { PanelHeader } from './PanelHeader'
@@ -21,12 +22,19 @@ interface Brief {
 type SortField = 'symbol' | 'thesis_status' | 'confidence' | 'brief_date' | 'human_rating'
 type SortOrder = 'asc' | 'desc'
 
-interface CalibrationData {
+interface CalibrationWindow {
   total: number
   correct: number
   accuracy_pct: number | null
   min_threshold: number
   sufficient_data: boolean
+  lookback_days: number
+}
+
+interface CalibrationData {
+  d5: CalibrationWindow | null
+  d30: CalibrationWindow | null
+  d90: CalibrationWindow | null
 }
 
 export function ResearchPanel() {
@@ -90,12 +98,12 @@ export function ResearchPanel() {
     if (regenerating[symbol]) return
     setRegenerating(prev => ({ ...prev, [symbol]: true }))
     try {
-      const res = await fetch(`http://localhost:8765/research/regenerate/${symbol}`, {
+      const res = await authFetch(`http://localhost:8765/research/regenerate/${symbol}`, {
         method: 'POST',
       })
       if (!res.ok) throw new Error('Regeneration failed')
       await res.json()
-      
+
       // Re-fetch everything to update UI
       await fetchBriefs()
       if (selectedSymbol?.toUpperCase() === symbol.toUpperCase()) {
@@ -115,13 +123,13 @@ export function ResearchPanel() {
     if (ratingLoading[key]) return
     setRatingLoading(prev => ({ ...prev, [key]: true }))
     try {
-      const res = await fetch(`http://localhost:8765/research/rate/${symbol}/${dateStr}`, {
+      const res = await authFetch(`http://localhost:8765/research/rate/${symbol}/${dateStr}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rating }),
       })
       if (!res.ok) throw new Error('Rating submission failed')
-      
+
       // Update local state directly
       setBriefs(prev =>
         prev.map(b =>
@@ -216,17 +224,23 @@ export function ResearchPanel() {
   const noisePct = totalRated > 0 ? ((noiseCount / totalRated) * 100).toFixed(1) : '0.0'
   const wrongPct = totalRated > 0 ? ((wrongCount / totalRated) * 100).toFixed(1) : '0.0'
 
-  // Directional accuracy: live from /research/calibration endpoint (research/db.py)
-  const directionalAccuracyPct = calibration?.accuracy_pct ?? null
-  const calibrationSufficient = calibration?.sufficient_data ?? false
-  const calibrationTotal = calibration?.total ?? 0
-  const calibrationCorrect = calibration?.correct ?? 0
-  const calibrationThreshold = calibration?.min_threshold ?? 55.0
+  // 3-window directional accuracy (ACTION-029)
+  const calWindows: { key: 'd5' | 'd30' | 'd90'; label: string }[] = [
+    { key: 'd5', label: '5-day' },
+    { key: 'd30', label: '30-day' },
+    { key: 'd90', label: '90-day' },
+  ]
+  const primaryWindow = calibration?.d5 ?? null
+  const directionalAccuracyPct = primaryWindow?.accuracy_pct ?? null
+  const calibrationSufficient = primaryWindow?.sufficient_data ?? false
+  const calibrationTotal = primaryWindow?.total ?? 0
+  const calibrationCorrect = primaryWindow?.correct ?? 0
+  const calibrationThreshold = primaryWindow?.min_threshold ?? 55.0
 
   const renderSortIndicator = (field: SortField) => {
     if (sortField !== field) return <span style={{ color: C.textVeryFaint, marginLeft: 4 }}>↕</span>
-    return sortOrder === 'asc' 
-      ? <span style={{ color: C.gold, marginLeft: 4 }}>↑</span> 
+    return sortOrder === 'asc'
+      ? <span style={{ color: C.gold, marginLeft: 4 }}>↑</span>
       : <span style={{ color: C.gold, marginLeft: 4 }}>↓</span>
   }
 
@@ -276,16 +290,16 @@ export function ResearchPanel() {
         flexDirection: 'column',
       }}>
         <PanelHeader title="Daily AI Research Briefs · pre-market pre-synthesized briefs" live />
-        
+
         <div style={{ padding: 16, display: 'grid', gridTemplateColumns: '1.2fr 1.8fr', gap: 20, alignItems: 'start' }}>
-          
+
           {/* Left Column: Universe Table */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textHigh, margin: 0 }}>
                 Active Universe Symbols ({briefs.length})
               </h3>
-              <button 
+              <button
                 onClick={fetchBriefs}
                 style={{
                   background: 'rgba(255,255,255,0.04)',
@@ -324,11 +338,11 @@ export function ResearchPanel() {
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
                     <thead>
-                      <tr style={{ 
-                        borderBottom: `1px solid ${C.borderBright}`, 
-                        textAlign: 'left', 
-                        color: C.textVeryFaint, 
-                        fontWeight: 700, 
+                      <tr style={{
+                        borderBottom: `1px solid ${C.borderBright}`,
+                        textAlign: 'left',
+                        color: C.textVeryFaint,
+                        fontWeight: 700,
                         textTransform: 'uppercase',
                         fontSize: 9.5,
                         letterSpacing: '0.06em',
@@ -360,16 +374,16 @@ export function ResearchPanel() {
                         const sc = statusColors[b.thesis_status] || statusColors.new
 
                         return (
-                          <tr 
-                            key={b.id} 
+                          <tr
+                            key={b.id}
                             onClick={() => setSelectedSymbol(b.symbol)}
-                            style={{ 
+                            style={{
                               borderBottom: `1px solid rgba(255,255,255,0.03)`,
                               cursor: 'pointer',
-                              background: isSelected 
-                                ? 'rgba(240,180,41,0.06)' 
-                                : changeInfo.changed 
-                                  ? 'rgba(240,180,41,0.02)' 
+                              background: isSelected
+                                ? 'rgba(240,180,41,0.06)'
+                                : changeInfo.changed
+                                  ? 'rgba(240,180,41,0.02)'
                                   : 'transparent',
                               transition: 'background 0.15s',
                             }}
@@ -381,7 +395,7 @@ export function ResearchPanel() {
                                   {b.symbol}
                                 </span>
                                 {changeInfo.changed && (
-                                  <span 
+                                  <span
                                     title={`Thesis status changed from ${changeInfo.priorStatus?.toUpperCase()} to ${b.thesis_status.toUpperCase()}`}
                                     style={{
                                       fontSize: 8.5,
@@ -509,8 +523,8 @@ export function ResearchPanel() {
                         {hasDisclaimer ? '✓ DISCLAIMER VERIFIED' : '⚠ DISCLAIMER MISSING'}
                       </span>
                       <span style={{ color: C.textSub }}>
-                        {hasDisclaimer 
-                          ? 'Summary strictly conforms to systemic disclaimer requirements.' 
+                        {hasDisclaimer
+                          ? 'Summary strictly conforms to systemic disclaimer requirements.'
                           : 'Warning: Model summary omitted the safety disclaimer statement.'}
                       </span>
                     </div>
@@ -618,8 +632,8 @@ export function ResearchPanel() {
                 </div>
 
                 {/* Human Feedback Rating UI */}
-                <div style={{ 
-                  background: 'rgba(255,255,255,0.02)', 
+                <div style={{
+                  background: 'rgba(255,255,255,0.02)',
                   border: `1px solid ${C.border}`,
                   borderRadius: RADIUS.sm,
                   padding: 12,
@@ -702,12 +716,12 @@ export function ResearchPanel() {
                             <span style={{ color: col, fontWeight: 700, textTransform: 'uppercase', fontSize: 10 }}>
                               {h.thesis_status}
                             </span>
-                            <span style={{ 
-                              color: C.textVeryFaint, 
-                              fontSize: 10.5, 
-                              maxWidth: '60%', 
-                              overflow: 'hidden', 
-                              textOverflow: 'ellipsis', 
+                            <span style={{
+                              color: C.textVeryFaint,
+                              fontSize: 10.5,
+                              maxWidth: '60%',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
                               fontStyle: 'italic',
                             }}>
@@ -753,7 +767,7 @@ export function ResearchPanel() {
         <h3 style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textHigh, margin: 0 }}>
           Research Layer Calibration Scorecard
         </h3>
-        
+
         <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1.6fr', gap: 20 }}>
           {/* Left Stats Grid */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -763,25 +777,31 @@ export function ResearchPanel() {
                 {totalRated}
               </span>
             </div>
-            
-            <div style={{ background: C.bgInset, border: `1px solid ${C.borderLight}`, borderRadius: RADIUS.md, padding: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
+
+            {/* 3-window directional accuracy table (ACTION-029) */}
+            <div style={{ background: C.bgInset, border: `1px solid ${C.borderLight}`, borderRadius: RADIUS.md, padding: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span style={{ fontSize: 10, color: C.textVeryFaint, textTransform: 'uppercase' }}>Directional Accuracy</span>
-              {!calibrationSufficient ? (
-                <span style={{ fontSize: 13, fontWeight: 700, color: C.textSub, fontFamily: FONT.mono, marginTop: 4 }}>
-                  {calibrationTotal > 0
-                    ? `${calibrationCorrect}/${calibrationTotal} — need ≥5`
-                    : 'No data yet'}
-                </span>
-              ) : (
-                <span style={{
-                  fontSize: 22, fontWeight: 800, fontFamily: FONT.mono, fontVariantNumeric: 'tabular-nums',
-                  color: directionalAccuracyPct !== null && directionalAccuracyPct >= calibrationThreshold ? '#34d27b' : C.red,
-                }}>
-                  {directionalAccuracyPct}%
-                </span>
-              )}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginTop: 4 }}>
+                {calWindows.map(({ key, label }) => {
+                  const w = calibration?.[key]
+                  const pct = w?.accuracy_pct ?? null
+                  const ok = w?.sufficient_data && pct !== null && pct >= (w?.min_threshold ?? 55)
+                  const color = !w?.sufficient_data ? C.textVeryFaint : ok ? '#34d27b' : C.red
+                  return (
+                    <div key={key} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                      <span style={{ fontSize: 9, color: C.textVeryFaint, textTransform: 'uppercase' }}>{label}</span>
+                      <span style={{ fontFamily: FONT.mono, fontSize: 15, fontWeight: 800, color, fontVariantNumeric: 'tabular-nums' }}>
+                        {pct != null ? `${pct}%` : '—'}
+                      </span>
+                      <span style={{ fontSize: 8.5, color: C.textVeryFaint, fontFamily: FONT.mono }}>
+                        {w ? `${w.correct}/${w.total}` : '—'}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
             </div>
-            
+
             <div style={{ background: C.bgInset, border: `1px solid ${C.borderLight}`, borderRadius: RADIUS.md, padding: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontSize: 10, color: C.textVeryFaint, textTransform: 'uppercase' }}>Useful Score Ratio</span>
               <span style={{ fontSize: 22, fontWeight: 800, color: C.goldLight, fontFamily: FONT.mono, fontVariantNumeric: 'tabular-nums' }}>
@@ -803,7 +823,7 @@ export function ResearchPanel() {
               The <strong>AI Research Layer Calibration</strong> monitors system performance based on historical alerts and human audit ratings.
             </p>
             <p style={{ margin: 0 }}>
-              <strong>Weekly Accuracy Audit:</strong> Evaluates if <code>weakening</code> or <code>broken</code> warnings correctly preceded a 5-day price decline. The system targets a minimum directional accuracy of <strong>55.0%</strong>. If actual performance falls below this threshold over a 2-week rolling period, the generative prompt template is queued for recalibration.
+              <strong>Weekly Accuracy Audit:</strong> Evaluates if <code>weakening</code> or <code>broken</code> warnings correctly preceded a price decline across 5-day, 30-day, and 90-day horizons. The system targets ≥55% directional accuracy at the 5-day window. Investment thesis changes take 30–90 days to manifest in price — all three windows are shown to distinguish short-term noise from structural deterioration.
             </p>
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
               {!calibrationSufficient ? (

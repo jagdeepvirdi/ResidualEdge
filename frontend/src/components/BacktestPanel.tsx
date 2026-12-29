@@ -195,8 +195,18 @@ function GrowthProjectionCard({
                 })}
               </tbody>
             </table>
-            <div style={{ fontSize: 10, color: C.textVeryFaint, marginTop: 8, fontStyle: 'italic' }}>
-              Assumes backtest CAGR continues unchanged · Not a forecast · Adjust window to see sensitivity
+            <div style={{
+              marginTop: 10, padding: '9px 12px',
+              background: 'rgba(255,107,107,0.06)',
+              border: '1px solid rgba(255,107,107,0.22)',
+              borderRadius: RADIUS.sm,
+            }}>
+              <div style={{ fontSize: 10, fontWeight: 700, color: '#ff6b6b', marginBottom: 3, letterSpacing: '0.05em' }}>
+                ⚠ NOT A FORECAST — DO NOT USE FOR LIVE CAPITAL DECISIONS
+              </div>
+              <div style={{ fontSize: 10, color: C.textSub, lineHeight: 1.55 }}>
+                Projections apply the historical backtest CAGR forward unchanged. This simulation does not model monthly rebalancing, transaction costs, capital top-ups, or future market conditions. Survivorship bias inflates all CAGR estimates. Adjust the window selector to see how sensitive projections are to lookback period.
+              </div>
             </div>
           </div>
         </div>
@@ -381,6 +391,205 @@ const NavChart = memo(function NavChart({ nav }: { nav: BacktestNavPoint[] }) {
     </svg>
   )
 })
+
+// ---------------------------------------------------------------------------
+// Rolling Sharpe + Drawdown helpers and charts
+// ---------------------------------------------------------------------------
+
+const AUX_VW = 700
+const AUX_VH = 125
+const AUX_PAD = { top: 14, right: 18, bottom: 26, left: 52 }
+const auxInnerW = AUX_VW - AUX_PAD.left - AUX_PAD.right
+const auxInnerH = AUX_VH - AUX_PAD.top - AUX_PAD.bottom
+
+function computeRollingSharpe(
+  nav: BacktestNavPoint[],
+  window = 30,
+): { date: string; a: number | null; b: number | null }[] {
+  if (nav.length < window + 1) return []
+  const rA: number[] = [], rB: number[] = []
+  for (let i = 1; i < nav.length; i++) {
+    rA.push(nav[i].strat_a / nav[i - 1].strat_a - 1)
+    rB.push(nav[i].strat_b / nav[i - 1].strat_b - 1)
+  }
+  const out: { date: string; a: number | null; b: number | null }[] = []
+  for (let i = window - 1; i < rA.length; i++) {
+    const slA = rA.slice(i - window + 1, i + 1)
+    const slB = rB.slice(i - window + 1, i + 1)
+    const mA = slA.reduce((s, r) => s + r, 0) / window
+    const mB = slB.reduce((s, r) => s + r, 0) / window
+    const sA = Math.sqrt(slA.reduce((s, r) => s + (r - mA) ** 2, 0) / window)
+    const sB = Math.sqrt(slB.reduce((s, r) => s + (r - mB) ** 2, 0) / window)
+    out.push({
+      date: nav[i + 1].date,
+      a: sA > 1e-10 ? (mA / sA) * Math.sqrt(252) : null,
+      b: sB > 1e-10 ? (mB / sB) * Math.sqrt(252) : null,
+    })
+  }
+  return out
+}
+
+function computeDrawdown(
+  nav: BacktestNavPoint[],
+): { date: string; a: number; b: number }[] {
+  let pkA = nav[0]?.strat_a ?? 1, pkB = nav[0]?.strat_b ?? 1
+  return nav.map(p => {
+    pkA = Math.max(pkA, p.strat_a)
+    pkB = Math.max(pkB, p.strat_b)
+    return { date: p.date, a: p.strat_a / pkA - 1, b: p.strat_b / pkB - 1 }
+  })
+}
+
+const RollingSharpechart = memo(function RollingSharpechart({
+  data,
+}: {
+  data: { date: string; a: number | null; b: number | null }[]
+}) {
+  const comp = useMemo(() => {
+    if (!data.length) return null
+    const validA = data.map(d => d.a).filter((v): v is number => v !== null)
+    const validB = data.map(d => d.b).filter((v): v is number => v !== null)
+    const all = [...validA, ...validB]
+    if (!all.length) return null
+    const minV = Math.max(-2.5, Math.min(...all) - 0.1)
+    const maxV = Math.min(4.0, Math.max(...all) + 0.1)
+    const range = maxV - minV || 0.01
+
+    const xOf = (i: number) => AUX_PAD.left + (i / Math.max(data.length - 1, 1)) * auxInnerW
+    const yOf = (v: number) => AUX_PAD.top + auxInnerH - ((v - minV) / range) * auxInnerH
+
+    let pA = '', pB = ''
+    data.forEach((d, i) => {
+      if (d.a !== null) pA += `${pA ? 'L' : 'M'}${xOf(i).toFixed(1)},${yOf(d.a).toFixed(1)} `
+      if (d.b !== null) pB += `${pB ? 'L' : 'M'}${xOf(i).toFixed(1)},${yOf(d.b).toFixed(1)} `
+    })
+
+    const yTicks = [-1, 0, 0.5, 1, 1.5, 2, 3].filter(v => v >= minV && v <= maxV)
+    const xLabels = [
+      { i: 0, label: data[0].date.slice(0, 7) },
+      { i: Math.floor(data.length / 2), label: data[Math.floor(data.length / 2)].date.slice(0, 7) },
+      { i: data.length - 1, label: data[data.length - 1].date.slice(0, 7) },
+    ]
+    return { pA, pB, yTicks, xLabels, xOf, yOf }
+  }, [data])
+
+  if (!comp) return null
+  const { pA, pB, yTicks, xLabels, xOf, yOf } = comp
+
+  return (
+    <svg viewBox={`0 0 ${AUX_VW} ${AUX_VH}`} width="100%" style={{ display: 'block', overflow: 'visible' }}>
+      {yTicks.map(v => (
+        <g key={v}>
+          <line x1={AUX_PAD.left} x2={AUX_PAD.left + auxInnerW} y1={yOf(v)} y2={yOf(v)}
+            stroke={v === 0 ? 'rgba(255,255,255,0.18)' : v === 1 || v === 1.5 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.05)'}
+            strokeWidth={v === 0 ? '1' : '0.7'}
+            strokeDasharray={v === 1 ? '3 2' : v === 1.5 ? '3 2' : undefined} />
+          <text x={AUX_PAD.left - 7} y={yOf(v)} fill={C.textDim} fontSize="10"
+            textAnchor="end" dominantBaseline="middle" fontFamily={FONT.mono}>{v.toFixed(1)}</text>
+        </g>
+      ))}
+      {/* 1.0 good / 1.5 strong reference lines */}
+      <line x1={AUX_PAD.left} x2={AUX_PAD.left + auxInnerW} y1={yOf(1.0)} y2={yOf(1.0)}
+        stroke="rgba(52,210,123,0.30)" strokeWidth="0.9" strokeDasharray="4 2" />
+      <line x1={AUX_PAD.left} x2={AUX_PAD.left + auxInnerW} y1={yOf(1.5)} y2={yOf(1.5)}
+        stroke="rgba(247,199,90,0.30)" strokeWidth="0.9" strokeDasharray="4 2" />
+      <text x={AUX_PAD.left + auxInnerW + 3} y={yOf(1.0)} fill="rgba(52,210,123,0.55)" fontSize="9" dominantBaseline="middle" fontFamily={FONT.mono}>good</text>
+      <text x={AUX_PAD.left + auxInnerW + 3} y={yOf(1.5)} fill="rgba(247,199,90,0.55)" fontSize="9" dominantBaseline="middle" fontFamily={FONT.mono}>strong</text>
+      {pB && <path d={pB} fill="none" stroke={C.green} strokeWidth="1.4" opacity="0.8" />}
+      {pA && <path d={pA} fill="none" stroke={C.gold} strokeWidth="1.8" />}
+      {xLabels.map(({ i, label }) => (
+        <text key={i} x={xOf(i)} y={AUX_PAD.top + auxInnerH + 16}
+          fill={C.textDim} fontSize="10" textAnchor="middle" fontFamily={FONT.mono}>{label}</text>
+      ))}
+      <g transform={`translate(${AUX_PAD.left + auxInnerW - 240}, ${AUX_PAD.top})`}>
+        <line x1="0" y1="6" x2="14" y2="6" stroke={C.gold} strokeWidth="1.8" />
+        <text x="18" y="10" fill={C.textMid} fontSize="10" fontFamily={FONT.sans}>Strat A</text>
+        <line x1="62" y1="6" x2="76" y2="6" stroke={C.green} strokeWidth="1.4" />
+        <text x="80" y="10" fill={C.textMid} fontSize="10" fontFamily={FONT.sans}>Strat B</text>
+        <line x1="122" y1="6" x2="136" y2="6" stroke="rgba(52,210,123,0.5)" strokeWidth="0.9" strokeDasharray="4 2" />
+        <text x="140" y="10" fill={C.textDim} fontSize="10" fontFamily={FONT.sans}>1.0 good</text>
+        <line x1="192" y1="6" x2="206" y2="6" stroke="rgba(247,199,90,0.5)" strokeWidth="0.9" strokeDasharray="4 2" />
+        <text x="210" y="10" fill={C.textDim} fontSize="10" fontFamily={FONT.sans}>1.5 strong</text>
+      </g>
+    </svg>
+  )
+})
+
+const DrawdownChart = memo(function DrawdownChart({
+  data,
+}: {
+  data: { date: string; a: number; b: number }[]
+}) {
+  const comp = useMemo(() => {
+    if (!data.length) return null
+    const minV = Math.min(...data.flatMap(d => [d.a, d.b]))
+    if (minV >= -1e-6) return null
+    const range = Math.abs(minV)
+
+    const xOf = (i: number) => AUX_PAD.left + (i / Math.max(data.length - 1, 1)) * auxInnerW
+    const yOf = (v: number) => AUX_PAD.top + (Math.abs(v) / range) * auxInnerH
+    const y0 = AUX_PAD.top  // zero drawdown at the top
+
+    const pA = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${xOf(i).toFixed(1)},${yOf(d.a).toFixed(1)}`).join(' ')
+    const pB = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${xOf(i).toFixed(1)},${yOf(d.b).toFixed(1)}`).join(' ')
+    const lastX = xOf(data.length - 1).toFixed(1)
+    const firstX = xOf(0).toFixed(1)
+    const fillA = `${pA} L${lastX},${y0} L${firstX},${y0} Z`
+    const fillB = `${pB} L${lastX},${y0} L${firstX},${y0} Z`
+
+    const maxDDA = Math.min(...data.map(d => d.a))
+    const maxDDB = Math.min(...data.map(d => d.b))
+    const pcts = [-0.05, -0.10, -0.20, -0.30, -0.40, -0.50].filter(v => v > minV)
+
+    const xLabels = [
+      { i: 0, label: data[0].date.slice(0, 7) },
+      { i: Math.floor(data.length / 2), label: data[Math.floor(data.length / 2)].date.slice(0, 7) },
+      { i: data.length - 1, label: data[data.length - 1].date.slice(0, 7) },
+    ]
+    return { pA, pB, fillA, fillB, pcts, maxDDA, maxDDB, y0, xLabels, xOf, yOf }
+  }, [data])
+
+  if (!comp) return null
+  const { pA, pB, fillA, fillB, pcts, maxDDA, maxDDB, y0, xLabels, xOf, yOf } = comp
+
+  return (
+    <svg viewBox={`0 0 ${AUX_VW} ${AUX_VH}`} width="100%" style={{ display: 'block', overflow: 'visible' }}>
+      <path d={fillA} fill={`${C.gold}18`} />
+      <path d={fillB} fill="rgba(52,210,123,0.09)" />
+      <line x1={AUX_PAD.left} x2={AUX_PAD.left + auxInnerW} y1={y0} y2={y0}
+        stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
+      {pcts.map(v => (
+        <g key={v}>
+          <line x1={AUX_PAD.left} x2={AUX_PAD.left + auxInnerW} y1={yOf(v)} y2={yOf(v)}
+            stroke="rgba(255,255,255,0.06)" strokeWidth="0.7" strokeDasharray="2 2" />
+          <text x={AUX_PAD.left - 7} y={yOf(v)} fill={C.textDim} fontSize="10"
+            textAnchor="end" dominantBaseline="middle" fontFamily={FONT.mono}>
+            {(v * 100).toFixed(0)}%
+          </text>
+        </g>
+      ))}
+      <path d={pB} fill="none" stroke={C.green} strokeWidth="1.4" opacity="0.85" />
+      <path d={pA} fill="none" stroke={C.gold} strokeWidth="1.6" />
+      {xLabels.map(({ i, label }) => (
+        <text key={i} x={xOf(i)} y={AUX_PAD.top + auxInnerH + 16}
+          fill={C.textDim} fontSize="10" textAnchor="middle" fontFamily={FONT.mono}>{label}</text>
+      ))}
+      <text x={AUX_PAD.left + auxInnerW} y={AUX_PAD.top + 11}
+        fill={C.textDim} fontSize="9.5" textAnchor="end" fontFamily={FONT.mono}>
+        Max DD — A: {(maxDDA * 100).toFixed(1)}% · B: {(maxDDB * 100).toFixed(1)}%
+      </text>
+    </svg>
+  )
+})
+
+function ChartLabel({ label, desc }: { label: string; desc: string }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 4 }}>
+      <span style={{ fontSize: 11, fontWeight: 600, color: C.textSub, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{label}</span>
+      <span style={{ fontSize: 10, color: C.textVeryFaint }}>{desc}</span>
+    </div>
+  )
+}
 
 // ---------------------------------------------------------------------------
 // Stats comparison grid
@@ -725,6 +934,9 @@ export function BacktestPanel({ data }: Props) {
     return windowYears ? filterNavWindow(data.nav, windowYears) : data.nav
   }, [data?.nav, windowYears])
 
+  const rollingData = useMemo(() => computeRollingSharpe(activeNav), [activeNav])
+  const ddData      = useMemo(() => computeDrawdown(activeNav), [activeNav])
+
   if (!data) return null
 
   const lastActive = activeNav[activeNav.length - 1]
@@ -757,19 +969,33 @@ export function BacktestPanel({ data }: Props) {
         description="Applies today's Nifty 500 portfolio weights backward through historical price data. This is NOT walk-forward validated — it does not reflect how the strategy would have actually rebalanced month by month. Survivorship bias present."
       />
 
-      <div style={{ display: 'flex', gap: 0, padding: '16px 18px 18px' }}>
-        {/* Chart — takes ~65%, updates with selected window */}
-        <div style={{ flex: '0 0 65%', minWidth: 0 }}>
-          <NavChart nav={activeNav} />
+      <div style={{ padding: '16px 18px 18px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {/* Top row: NAV chart + stats grid */}
+        <div style={{ display: 'flex', gap: 0 }}>
+          <div style={{ flex: '0 0 65%', minWidth: 0 }}>
+            <NavChart nav={activeNav} />
+          </div>
+          <div style={{ width: 1, background: C.border, margin: '4px 20px' }} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <StatsGrid data={data} />
+          </div>
         </div>
 
-        {/* Divider */}
-        <div style={{ width: 1, background: C.border, margin: '4px 20px' }} />
+        {/* Rolling 30-day Sharpe */}
+        {rollingData.length > 0 && (
+          <div>
+            <ChartLabel label="Rolling 30-Day Sharpe" desc="annualised · no risk-free rate deducted" />
+            <RollingSharpechart data={rollingData} />
+          </div>
+        )}
 
-        {/* Stats table — takes ~35% */}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <StatsGrid data={data} />
-        </div>
+        {/* Underwater equity curve (drawdown from peak) */}
+        {ddData.length > 0 && (
+          <div>
+            <ChartLabel label="Underwater Equity Curve" desc="drawdown from running peak · always ≤ 0" />
+            <DrawdownChart data={ddData} />
+          </div>
+        )}
       </div>
 
       {/* Survivorship-bias warning — persistent, non-dismissible */}

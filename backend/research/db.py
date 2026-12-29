@@ -4,6 +4,7 @@ Daily Brief — AI Research Layer Database Interface.
 Handles fetching the research universe of symbols, saving briefs,
 retrieving the latest brief, and listing brief histories.
 """
+
 from __future__ import annotations
 
 import json
@@ -12,7 +13,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select, desc, insert, and_
+from sqlalchemy import select, desc, and_
 
 from db.connection import get_engine
 from db.models import research_briefs, adjusted_prices
@@ -67,6 +68,7 @@ def get_universe_symbols() -> list[str]:
     # Fallback if completely empty
     if not symbols:
         import config
+
         # Use top 15 of Nifty 500
         symbols.update(config.NIFTY_500_UNIVERSE[:15])
 
@@ -90,10 +92,13 @@ def save_brief(
     """
     # Serialize list inputs to JSON strings
     rf_str = json.dumps(risk_flags) if isinstance(risk_flags, list) else risk_flags
-    sources_str = json.dumps(sources_used) if isinstance(sources_used, list) else sources_used
+    sources_str = (
+        json.dumps(sources_used) if isinstance(sources_used, list) else sources_used
+    )
 
     try:
         from db.upsert import upsert_rows
+
         engine = get_engine()
         row = {
             "symbol": symbol,
@@ -112,13 +117,21 @@ def save_brief(
 
         with engine.begin() as conn:
             upsert_rows(
-                conn, research_briefs, [row],
+                conn,
+                research_briefs,
+                [row],
                 conflict_cols=["symbol", "brief_date"],
                 update_cols=[
-                    "generated_at", "summary", "bull_case", "bear_case",
-                    "risk_flags", "thesis_status", "confidence",
-                    "sources_used", "raw_model_output"
-                ]
+                    "generated_at",
+                    "summary",
+                    "bull_case",
+                    "bear_case",
+                    "risk_flags",
+                    "thesis_status",
+                    "confidence",
+                    "sources_used",
+                    "raw_model_output",
+                ],
             )
         log.info("Saved research brief for %s on %s", symbol, brief_date)
     except Exception as exc:
@@ -178,6 +191,7 @@ def get_all_latest_briefs() -> list[dict[str, Any]]:
     """
     try:
         from sqlalchemy import func
+
         engine = get_engine()
         with engine.connect() as conn:
             # subquery: max brief_date per symbol
@@ -189,13 +203,10 @@ def get_all_latest_briefs() -> list[dict[str, Any]]:
                 .group_by(research_briefs.c.symbol)
                 .subquery()
             )
-            stmt = (
-                select(research_briefs)
-                .join(
-                    sub,
-                    (research_briefs.c.symbol == sub.c.symbol)
-                    & (research_briefs.c.brief_date == sub.c.max_date)
-                )
+            stmt = select(research_briefs).join(
+                sub,
+                (research_briefs.c.symbol == sub.c.symbol)
+                & (research_briefs.c.brief_date == sub.c.max_date),
             )
             rows = conn.execute(stmt).fetchall()
         return [_row_to_dict(r) for r in rows]
@@ -204,49 +215,46 @@ def get_all_latest_briefs() -> list[dict[str, Any]]:
         return []
 
 
-def get_directional_accuracy(min_sample: int = 5) -> dict[str, Any]:
+def get_directional_accuracy(
+    min_sample: int = 5, lookback_days: int = 5
+) -> dict[str, Any]:
     """
     Compute directional accuracy for 'weakening' and 'broken' thesis calls.
 
-    For each brief where thesis_status is 'weakening' or 'broken', look up the
-    adjusted close price on brief_date and the closest available price ~5 trading
-    days later.  A correct call is one where the price declined over that window.
-
-    Returns:
-        {
-            "total": int,           # number of weakening/broken briefs evaluated
-            "correct": int,         # those followed by a price decline within 5 days
-            "accuracy_pct": float,  # correct / total * 100, or None if total < min_sample
-            "min_threshold": 55.0,  # benchmark to beat
-            "sufficient_data": bool,
-        }
+    lookback_days: how many trading days ahead to check for price decline (5, 30, or 90).
+    A correct call is one where the price declined over that window.
     """
     try:
         engine = get_engine()
         with engine.connect() as conn:
-            # Fetch all weakening/broken briefs that have a brief_date
             bearish_briefs = conn.execute(
                 select(
                     research_briefs.c.symbol,
                     research_briefs.c.brief_date,
-                ).where(
-                    research_briefs.c.thesis_status.in_(["weakening", "broken"])
-                )
+                ).where(research_briefs.c.thesis_status.in_(["weakening", "broken"]))
             ).fetchall()
 
         if not bearish_briefs:
-            return {"total": 0, "correct": 0, "accuracy_pct": None,
-                    "min_threshold": 55.0, "sufficient_data": False}
+            return {
+                "total": 0,
+                "correct": 0,
+                "accuracy_pct": None,
+                "min_threshold": 55.0,
+                "sufficient_data": False,
+                "lookback_days": lookback_days,
+            }
 
         total = 0
         correct = 0
+        row_offset = max(
+            0, lookback_days - 1
+        )  # 0-indexed: 5d → offset 4, 30d → 29, 90d → 89
 
         with engine.connect() as conn:
             for row in bearish_briefs:
                 symbol = row.symbol
                 brief_date = row.brief_date
 
-                # Price on brief_date (or nearest prior trading day)
                 entry_row = conn.execute(
                     select(adjusted_prices.c.close_adj)
                     .where(
@@ -260,9 +268,8 @@ def get_directional_accuracy(min_sample: int = 5) -> dict[str, Any]:
                 ).fetchone()
 
                 if entry_row is None or entry_row.close_adj is None:
-                    continue  # no price data for this symbol
+                    continue
 
-                # Price ~5 trading days later: fetch the 5th row after brief_date
                 exit_row = conn.execute(
                     select(adjusted_prices.c.close_adj)
                     .where(
@@ -272,12 +279,12 @@ def get_directional_accuracy(min_sample: int = 5) -> dict[str, Any]:
                         )
                     )
                     .order_by(adjusted_prices.c.trade_date.asc())
-                    .offset(4)   # skip rows 0-3, take the 5th trading day
+                    .offset(row_offset)
                     .limit(1)
                 ).fetchone()
 
                 if exit_row is None or exit_row.close_adj is None:
-                    continue  # not enough future data yet
+                    continue
 
                 entry_price = float(entry_row.close_adj)
                 exit_price = float(exit_row.close_adj)
@@ -298,16 +305,33 @@ def get_directional_accuracy(min_sample: int = 5) -> dict[str, Any]:
             "accuracy_pct": accuracy,
             "min_threshold": 55.0,
             "sufficient_data": sufficient,
+            "lookback_days": lookback_days,
         }
 
     except Exception as exc:
-        log.error("get_directional_accuracy() failed: %s", exc)
-        return {"total": 0, "correct": 0, "accuracy_pct": None,
-                "min_threshold": 55.0, "sufficient_data": False}
+        log.error(
+            "get_directional_accuracy(lookback_days=%d) failed: %s", lookback_days, exc
+        )
+        return {
+            "total": 0,
+            "correct": 0,
+            "accuracy_pct": None,
+            "min_threshold": 55.0,
+            "sufficient_data": False,
+            "lookback_days": lookback_days,
+        }
+
+
+def get_calibration_windows() -> dict[str, Any]:
+    """Returns directional accuracy for 5d, 30d, and 90d lookback windows (ACTION-029)."""
+    return {
+        "d5": get_directional_accuracy(lookback_days=5),
+        "d30": get_directional_accuracy(lookback_days=30),
+        "d90": get_directional_accuracy(lookback_days=90),
+    }
 
 
 def _row_to_dict(row: Any) -> dict[str, Any]:
-
     # Helper to clean/parse stored JSON strings back to lists
     try:
         rf = json.loads(row.risk_flags) if row.risk_flags else []

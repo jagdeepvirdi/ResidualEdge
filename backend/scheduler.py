@@ -166,6 +166,32 @@ def job_eod_pipeline() -> None:
         _try_publish_error("EOD Pipeline", exc)
 
 
+def job_fm_gate_check() -> None:
+    """Sun 20:00 IST — weekly FM gate re-evaluation alongside cointegration health check.
+    Runs the V0 vs V4 backtest gate and writes gate_result.json.
+    """
+    log.info("[SCHEDULER] job_fm_gate_check: starting")
+    try:
+        from strategy_e.fm_backtest_gate import run_gate
+
+        passed = run_gate()
+        log.info("[SCHEDULER] job_fm_gate_check: gate %s", "PASS" if passed else "FAIL")
+    except Exception as exc:
+        log.error("[SCHEDULER] job_fm_gate_check: FAILED — %s", exc)
+
+
+def job_portfolio_nav_snapshot() -> None:
+    """16:15 IST (Mon-Fri) — Record daily NAV snapshot for Strategy B equity curve."""
+    log.info("[SCHEDULER] job_portfolio_nav_snapshot: starting")
+    try:
+        from routes.portfolio import record_nav_snapshot
+
+        row = record_nav_snapshot()
+        log.info("[SCHEDULER] job_portfolio_nav_snapshot: done — %s", row)
+    except Exception as exc:
+        log.error("[SCHEDULER] job_portfolio_nav_snapshot: FAILED — %s", exc)
+
+
 def job_strategy_e_pipeline() -> None:
     """16:05 IST (daily) — Strategy E signal engine + paper tracker."""
     log.info("[SCHEDULER] job_strategy_e_pipeline: starting")
@@ -334,7 +360,11 @@ def job_strategy_b_rebalance() -> None:
         try:
             from notifier import send_message
 
+            from execution import halt
+
             lines = ["📊 <b>Strategy B Monthly Rebalance Plan</b>"]
+            if halt.is_halted():
+                lines.append("⛔ <b>TRADING IS HALTED. Do not act on this plan.</b>")
             if to_buy:
                 lines.append(f"🟢 Buy ({len(to_buy)}): {', '.join(to_buy[:10])}")
             if to_sell:
@@ -360,19 +390,15 @@ def job_intraday_circuit_breaker() -> None:
     log.info("[SCHEDULER] job_intraday_circuit_breaker: checking portfolio P&L")
     try:
         import json
-        from pathlib import Path
         from publisher import publish_event
         from risk.gatekeeper import check_intraday_circuit_breaker
 
-        holdings_path = Path("data/portfolios/holdings_b.json")
-        if not holdings_path.exists():
-            log.debug(
-                "job_intraday_circuit_breaker: holdings_b.json not found — skipping"
-            )
+        holdings, holdings_error = _load_holdings_b()
+        if holdings_error:
+            message = f"Circuit breaker NOT run. {holdings_error}"
+            log.warning("job_intraday_circuit_breaker: %s", message)
+            publish_event("Intraday P&L Check", "error", message=message)
             return
-
-        with open(holdings_path, "r", encoding="utf-8") as f:
-            holdings = json.load(f)
 
         should_halt, reason, pnl_pct = check_intraday_circuit_breaker(holdings)
 
@@ -386,7 +412,8 @@ def job_intraday_circuit_breaker() -> None:
         )
 
         if should_halt:
-            halt_path = Path("data/signals/auto_halt.json")
+            from execution.halt import AUTO_HALT_PATH as halt_path
+
             halt_path.parent.mkdir(parents=True, exist_ok=True)
             with open(halt_path, "w", encoding="utf-8") as f:
                 json.dump(
@@ -484,46 +511,65 @@ def job_coint_health_check() -> None:
 # ---------------------------------------------------------------------------
 
 
+def _load_holdings_b() -> tuple[list[dict], str]:
+    """Read the live Strategy B holdings file.
+
+    Returns:
+        (holdings, error). error is empty on success; otherwise it says why the
+        risk checks have nothing to check.
+    """
+    import json
+    from pathlib import Path
+
+    path = Path("data/portfolios/holdings_b.json")
+    if not path.exists():
+        return [], f"Strategy B holdings file not found: {path.resolve()}"
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as exc:
+        return [], f"Strategy B holdings file unreadable: {path.resolve()} ({exc})"
+    if not isinstance(data, list) or not all(isinstance(h, dict) for h in data):
+        return (
+            [],
+            f"Strategy B holdings file is not a list of holdings: {path.resolve()}",
+        )
+    if not any(h.get("tkr") for h in data):
+        return [], f"Strategy B holdings file has no tickers: {path.resolve()}"
+    return data, ""
+
+
 def _run_and_broadcast_gatekeeper() -> None:
     """Run gatekeeper over Strategy B holdings and POST results to SSE.
 
     Also computes portfolio VaR and includes any active auto-halt state in the broadcast.
     """
+    import html
     import json
-    from pathlib import Path
 
-    import config
-    from risk.gatekeeper import run_gatekeeper, compute_portfolio_var
+    from notifier import send_message
+    from publisher import publish_event
+    from risk.gatekeeper import (
+        run_gatekeeper,
+        compute_portfolio_var,
+        check_sector_concentration,
+    )
     from publisher import publish_gatekeeper_state
 
-    # Load holdings from the live holdings file so the gatekeeper checks real capital.
-    holdings_path = Path("data/portfolios/holdings_b.json")
-    holdings: list[dict] = []
-    symbols: list[str] = []
-    if holdings_path.exists():
-        try:
-            with open(holdings_path, "r", encoding="utf-8") as f:
-                holdings = json.load(f)
-            symbols = [h.get("tkr", "") for h in holdings if h.get("tkr")]
-        except Exception as exc:
-            log.warning(
-                "_run_and_broadcast_gatekeeper: could not read holdings_b.json — %s",
-                exc,
-            )
+    # Only ever check real holdings: a substitute list would look like a passing
+    # risk check while live capital goes unchecked.
+    holdings, holdings_error = _load_holdings_b()
+    symbols = [h["tkr"] for h in holdings if h.get("tkr")]
 
-    if not symbols:
-        log.warning(
-            "_run_and_broadcast_gatekeeper: holdings_b.json empty or missing — "
-            "falling back to top-30 Nifty 500 universe"
-        )
-        symbols = config.NIFTY_500_UNIVERSE[:30]
-
-    log.info(
-        "_run_and_broadcast_gatekeeper: checking %d symbols from %s",
-        len(symbols),
-        "holdings_b.json" if holdings_path.exists() else "universe fallback",
-    )
-    results = run_gatekeeper(symbols)
+    if holdings_error:
+        message = f"Risk checks NOT run. {holdings_error}"
+        log.error("_run_and_broadcast_gatekeeper: %s", message)
+        publish_event("Risk Gatekeeper", "error", message=message)
+        send_message(f"⚠️ <b>RISK GATEKEEPER</b>\n{html.escape(message)}")
+        results = []
+    else:
+        log.info("_run_and_broadcast_gatekeeper: checking %d holdings", len(symbols))
+        results = run_gatekeeper(symbols)
 
     # Portfolio VaR (historical simulation, 1-day 95%)
     var_95_1d = 0.0
@@ -539,7 +585,8 @@ def _run_and_broadcast_gatekeeper() -> None:
     # Check persisted auto-halt state (written by circuit breaker job)
     auto_halt = False
     auto_halt_reason = ""
-    halt_path = Path("data/signals/auto_halt.json")
+    from execution.halt import AUTO_HALT_PATH as halt_path
+
     if halt_path.exists():
         try:
             with open(halt_path, "r", encoding="utf-8") as f:
@@ -549,11 +596,23 @@ def _run_and_broadcast_gatekeeper() -> None:
         except Exception:
             pass
 
+    # Sector concentration check (ACTION-038)
+    sector_conc: list[dict] = []
+    if holdings:
+        try:
+            sector_conc = check_sector_concentration(holdings)
+        except Exception as exc:
+            log.warning(
+                "_run_and_broadcast_gatekeeper: sector concentration failed — %s", exc
+            )
+
     publish_gatekeeper_state(
         results,
         var_95_1d=var_95_1d,
         auto_halt=auto_halt,
         auto_halt_reason=auto_halt_reason,
+        sector_concentration=sector_conc,
+        holdings_error=holdings_error,
     )
 
 
@@ -718,6 +777,14 @@ def start_scheduler() -> BackgroundScheduler:
         misfire_grace_time=1800,
     )
     _scheduler.add_job(
+        job_portfolio_nav_snapshot,
+        CronTrigger(day_of_week="mon-fri", hour=16, minute=15, timezone=_IST),
+        id="portfolio_nav_snapshot",
+        name="Portfolio NAV snapshot: daily Strategy B equity curve datapoint",
+        replace_existing=True,
+        misfire_grace_time=1800,
+    )
+    _scheduler.add_job(
         job_brahma_pipeline,
         CronTrigger(hour=18, minute=0, timezone=_IST),
         id="brahma_pipeline",
@@ -733,6 +800,14 @@ def start_scheduler() -> BackgroundScheduler:
         replace_existing=True,
         misfire_grace_time=3600,
     )
+    _scheduler.add_job(
+        job_fm_gate_check,
+        CronTrigger(day_of_week="sun", hour=20, minute=5, timezone=_IST),
+        id="fm_gate_check",
+        name="Weekly FM gate: V0 vs V4 backtest gate re-evaluation",
+        replace_existing=True,
+        misfire_grace_time=3600,
+    )
 
     _scheduler.add_listener(_job_listener, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
     _scheduler.start()
@@ -742,8 +817,8 @@ def start_scheduler() -> BackgroundScheduler:
         "intraday_circuit_breaker@09:00-15:30/30min (Mon-Fri), "
         "eod_pipeline@16:00, strategy_b_rebalance@16:30 (last Fri of month), "
         "macro_pipeline@16:02, strategy_e_pipeline@16:05, "
-        "conviction_pipeline@16:10, brahma_pipeline@18:00, "
-        "coint_health_check@Sun20:00 (all IST)"
+        "conviction_pipeline@16:10, portfolio_nav_snapshot@16:15 (Mon-Fri), "
+        "brahma_pipeline@18:00, coint_health_check@Sun20:00 (all IST)"
     )
     return _scheduler
 

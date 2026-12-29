@@ -126,7 +126,7 @@ sse_start() {
   step "Starting SSE server [$env] → :$SSE_PORT"
   # shellcheck disable=SC2086
   (cd "$BACKEND_DIR" && nohup "$py" -m uvicorn sse_server:app \
-    --host 0.0.0.0 --port "$SSE_PORT" $extra_args \
+    --host 127.0.0.1 --port "$SSE_PORT" $extra_args \
     >> "$log" 2>&1 &
    echo $! > "$(pid_file "$key")")
 

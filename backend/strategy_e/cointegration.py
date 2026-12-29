@@ -74,6 +74,7 @@ class PairConfig:
     hedge_ratio: float  # OLS coeff: price_a ≈ α + β × price_b (frozen at training)
     half_life: float  # mean-reversion half-life in trading days
     oos_sharpe: float  # out-of-sample Sharpe on simulated paper entries
+    is_psu: bool = False  # True when ≥1 leg is a PSU (correlated policy/election risk)
     entry_z: float = 2.0
     exit_z: float = 0.5
     stop_z: float = 3.5
@@ -105,6 +106,7 @@ def load_pairs_from_config(path: Path = _PAIRS_CONFIG_PATH) -> list[PairConfig]:
                 hedge_ratio=float(p["hedge_ratio"]),
                 half_life=float(p["half_life"]),
                 oos_sharpe=float(p["oos_sharpe"]),
+                is_psu=bool(p.get("is_psu", False)),
                 entry_z=float(p.get("entry_z", 2.0)),
                 exit_z=float(p.get("exit_z", 0.5)),
                 stop_z=float(p.get("stop_z", 3.5)),

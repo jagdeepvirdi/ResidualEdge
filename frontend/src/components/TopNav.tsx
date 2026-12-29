@@ -19,7 +19,6 @@ interface TopNavProps {
   systemStatus: SystemStatus
   activeTab: NavTab
   onTabChange: (tab: NavTab) => void
-  onToggleStatus: () => void
 }
 
 const TICKER_COLOR: Record<string, string> = {
@@ -29,7 +28,7 @@ const TICKER_COLOR: Record<string, string> = {
   error:        '#ff6b6b',
 }
 
-export function TopNav({ wsStatus, tickerStatus, systemStatus, activeTab, onTabChange, onToggleStatus }: TopNavProps) {
+export function TopNav({ wsStatus, tickerStatus, systemStatus, activeTab, onTabChange }: TopNavProps) {
   const sm = STATUS_CFG[systemStatus]
 
   // When a real ticker_status event has arrived from the backend, show KiteTicker
@@ -121,14 +120,13 @@ export function TopNav({ wsStatus, tickerStatus, systemStatus, activeTab, onTabC
             <span style={{ color: kiteColor, fontWeight: 500 }}>{kiteStatus}</span>
           </div>
 
-          {/* System status toggle */}
-          <button
-            onClick={onToggleStatus}
+          {/* System status: Paper, or Halted while the kill switch is armed */}
+          <div
             style={{
               display: 'flex', alignItems: 'center', gap: 8,
               padding: '6px 13px', borderRadius: 999,
               background: sm.bg, border: `1px solid ${sm.ring}`,
-              cursor: 'pointer', fontFamily: FONT.sans,
+              fontFamily: FONT.sans,
             }}
           >
             <span style={{
@@ -139,7 +137,7 @@ export function TopNav({ wsStatus, tickerStatus, systemStatus, activeTab, onTabC
             <span style={{ fontSize: 12, fontWeight: 700, color: sm.c, letterSpacing: '0.02em' }}>
               {systemStatus}
             </span>
-          </button>
+          </div>
         </div>
       </div>
     </header>

@@ -1,4 +1,6 @@
+import csv
 import os
+from pathlib import Path
 from typing import Optional
 
 from dotenv import load_dotenv
@@ -12,7 +14,9 @@ KITE_API_KEY: str = os.getenv("KITE_API_KEY", "")
 KITE_ACCESS_TOKEN: str = os.getenv("KITE_ACCESS_TOKEN", "")
 
 DATA_START_DATE: str = os.getenv("DATA_START_DATE", "2015-01-01")
-DATA_END_DATE: str = os.getenv("DATA_END_DATE", "")  # empty → today
+DATA_END_DATE: str = os.getenv(
+    "DATA_END_DATE", ""
+)  # last day to fetch; empty → latest completed day
 
 OVB_WINDOW_DAYS: int = int(os.getenv("OVB_WINDOW_DAYS", "252"))
 OVB_FLAG_THRESHOLD: float = float(os.getenv("OVB_FLAG_THRESHOLD", "0.10"))
@@ -42,6 +46,9 @@ COST_GST_RATE: float = float(
 COST_BROKERAGE_RS: float = float(
     os.getenv("COST_BROKERAGE_RS", "0")
 )  # ₹ flat per trade
+COST_DP_CHARGE_RS: float = float(
+    os.getenv("COST_DP_CHARGE_RS", "15.93")
+)  # ₹ demat charge per stock sold
 COST_SLIPPAGE_BASE_PCT: float = float(os.getenv("COST_SLIPPAGE_BASE_PCT", "0.03"))
 COST_SLIPPAGE_MIN_PCT: float = float(os.getenv("COST_SLIPPAGE_MIN_PCT", "0.02"))
 COST_SLIPPAGE_MAX_PCT: float = float(os.getenv("COST_SLIPPAGE_MAX_PCT", "0.05"))
@@ -96,13 +103,12 @@ STRATEGY_C_TEST_WEEKS: int = int(os.getenv("STRATEGY_C_TEST_WEEKS", "3"))
 
 
 # ---------------------------------------------------------------------------
-# Nifty 500 Universe — canonical NSE ticker list (update quarterly from
-# https://www.nseindia.com/products-services/indices-nifty500-index).
-# Used by fetch_nse_universe() to seed the equities table and bulk-fetch OHLCV.
-# Symbols are the raw NSE trading symbols (no ".NS" suffix).
+# Stock universe. data/equity_universe.csv is the only list of members; refresh
+# it with ingestion.equity_universe.refresh_from_niftyindices().
 # ---------------------------------------------------------------------------
-NIFTY_500_UNIVERSE: list[str] = [
-    # ── Nifty 50 ──────────────────────────────────────────────────────────
+# Large caps listed first: callers take slices from the front. Not checked
+# against the current Nifty 50.
+_LEADING_SYMBOLS: list[str] = [
     "RELIANCE",
     "TCS",
     "HDFCBANK",
@@ -134,7 +140,8 @@ NIFTY_500_UNIVERSE: list[str] = [
     "GRASIM",
     "CIPLA",
     "BAJAJFINSV",
-    "TATAMOTORS",
+    "TMPV",
+    "TMCV",
     "HDFCLIFE",
     "SBILIFE",
     "BPCL",
@@ -153,344 +160,18 @@ NIFTY_500_UNIVERSE: list[str] = [
     "BAJAJ-AUTO",
     "HEROMOTOCO",
     "UPL",
-    # ── Nifty Next 50 ─────────────────────────────────────────────────────
-    "ADANIENT",
-    "AMBUJACEM",
-    "ACC",
-    "BERGEPAINT",
-    "BOSCHLTD",
-    "CANBK",
-    "CHOLAFIN",
-    "COLPAL",
-    "DABUR",
-    "DLF",
-    "EMAMILTD",
-    "GODREJCP",
-    "GODREJPROP",
-    "HAVELLS",
-    "ICICIGI",
-    "ICICIPRULI",
-    "INDUSTOWER",
-    "JINDALSTEL",
-    "JUBLFOOD",
-    "LICI",
-    "LTIM",
-    "MARICO",
-    "MPHASIS",
-    "NAVINFLUOR",
-    "OBEROIRLTY",
-    "OFSS",
-    "PAGEIND",
-    "PERSISTENT",
-    "PETRONET",
-    "PIIND",
-    "RECLTD",
-    "PFC",
-    "IRFC",
-    "RVNL",
-    "IRCON",
-    "IRCTC",
-    "CONCOR",
-    "NMDC",
-    "SAIL",
-    "HINDPETRO",
-    "BANKBARODA",
-    "UNIONBANK",
-    "PNB",
-    "NAUKRI",
-    "TATAELXSI",
-    "TATACOMM",
-    "ADANIGREEN",
-    "ADANITRANS",
-    "LODHA",
-    "ZOMATO",
-    # ── IT & Technology ───────────────────────────────────────────────────
-    "COFORGE",
-    "KPIT",
-    "CYIENT",
-    "BIRLASOFT",
-    "SONATA",
-    "ZENSAR",
-    "NIIT",
-    "MPHASIS",
-    "HEXAWARE",
-    "RATEGAIN",
-    "BSOFT",
-    "LTTS",
-    # ── Banks ─────────────────────────────────────────────────────────────
-    "FEDERALBNK",
-    "IDFCFIRSTB",
-    "BANDHANBNK",
-    "YESBANK",
-    "RBLBANK",
-    "IOB",
-    "CENTRALBK",
-    "MAHABANK",
-    "BANKINDIA",
-    "KARURVYSYA",
-    "DCBBANK",
-    "UJJIVANSFB",
-    "AUBANK",
-    "EQUITASBNK",
-    "FINOPB",
-    "SURYODAY",
-    # ── NBFCs / Wealth ─────────────────────────────────────────────────────
-    "MUTHOOTFIN",
-    "MANAPPURAM",
-    "AAVAS",
-    "CANFINHOME",
-    "LTFH",
-    "PNBHOUSING",
-    "SBICARD",
-    "CDSL",
-    "BSE",
-    "MCX",
-    "MOTILALOFS",
-    "IIFL",
-    "ISEC",
-    "ANGELONE",
-    "HDFCAMC",
-    "NIPPONLIFE",
-    "UTIAMC",
-    # ── Insurance ─────────────────────────────────────────────────────────
-    "STARHEALTH",
-    "NIACL",
-    "GICRE",
-    # ── Pharma & Healthcare ───────────────────────────────────────────────
-    "BIOCON",
-    "AUROPHARMA",
-    "LUPIN",
-    "TORNTPHARM",
-    "ALKEM",
-    "GLENMARK",
-    "IPCA",
-    "GRANULES",
-    "LALPATHLAB",
-    "METROPOLIS",
-    "NATCOPHARM",
-    "PFIZER",
-    "ABBOTINDIA",
-    "SANOFI",
-    "JBCHEPHARM",
-    "SUVEN",
-    "IOLCP",
-    "FLUOROCHEM",
-    "CLEAN",
-    "VINATIORGA",
-    "NAVINFLUO",
-    "SEQUENT",
-    "STRIDES",
-    "APLLTD",
-    "WOCKPHARMA",
-    "FORTIS",
-    # ── Auto & Ancillaries ────────────────────────────────────────────────
-    "TVSMOTORS",
-    "ASHOKLEY",
-    "TVSMOTOR",
-    "MRF",
-    "BALKRISIND",
-    "APOLLOTYRE",
-    "CEATLTD",
-    "MOTHERSON",
-    "EXIDEIND",
-    "AMARARAJA",
-    "ESCORTS",
-    "MAHINDCIE",
-    "SUNDRMFAST",
-    "SUPRAJIT",
-    "GABRIEL",
-    "SUBROS",
-    "ENDURANCE",
-    "BHARATFORG",
-    # ── Energy & Oil & Gas ────────────────────────────────────────────────
-    "IOC",
-    "MRPL",
-    "GAIL",
-    "GSPL",
-    "MGL",
-    "IGL",
-    "ATGL",
-    "PETRONET",
-    "CASTROLIND",
-    "GULFOILCORP",
-    # ── Power & Utilities ─────────────────────────────────────────────────
-    "ADANIPOWER",
-    "TATAPOWER",
-    "CESC",
-    "TORNTPOWER",
-    "NHPC",
-    "SJVN",
-    "IREDA",
-    "SUZLON",
-    "RPOWER",
-    "JSWENERGY",
-    "GREENKO",
-    "KALPATPOWR",
-    "OLECTRA",
-    "TPDDL",
-    "GIPCL",
-    # ── Metals & Mining ───────────────────────────────────────────────────
-    "NATIONALUM",
-    "HINDZINC",
-    "VEDL",
-    "APLAPOLLO",
-    "APL",
-    "RATNAMANI",
-    "WELSPUNIND",
-    "JSWHL",
-    "MSTEEL",
-    "KIOCL",
-    "GMRINFRA",
-    "NSLNISP",
-    "LLOYDSME",
-    "HGINFRA",
-    "HEG",
-    "GRAPHITE",
-    # ── Cement & Building Materials ───────────────────────────────────────
-    "RAMCOCEM",
-    "JKCEMENT",
-    "JKLAKSHMI",
-    "HEIDELBERG",
-    "BIRLACORP",
-    "SAURASHCEM",
-    "STARCEMENT",
-    "NCLIND",
-    "KAJARIACER",
-    "ORIENTBELL",
-    "SOMANYCER",
-    "CERA",
-    # ── Infrastructure & Capital Goods ────────────────────────────────────
-    "NBCC",
-    "NCC",
-    "KEC",
-    "ENGINERSIN",
-    "BHEL",
-    "PRAJ",
-    "GRINDWELL",
-    "SCHAEFFLER",
-    "SKF",
-    "ABB",
-    "SIEMENS",
-    "CUMMINSIND",
-    "THERMAX",
-    "VOLTAS",
-    "BLUESTARCO",
-    "HAVELLS",
-    "HONAUT",
-    "KENNAMET",
-    "TIINDIA",
-    "BPCL",
-    # ── Consumer / FMCG ──────────────────────────────────────────────────
-    "VARUNBEV",
-    "RADICO",
-    "UNITEDBRWR",
-    "MCDOWELL-N",
-    "KANSAINER",
-    "PIDILITIND",
-    "ASTRAL",
-    "SUPREMEIND",
-    "NILKAMAL",
-    "VGUARD",
-    "CROMPTON",
-    "ORIENTELEC",
-    "POLYCAB",
-    "FINOLEX",
-    "KEI",
-    "RATNAMANI",
-    "BAJAJCON",
-    # ── Retail & Consumer Discretionary ──────────────────────────────────
-    "TRENT",
-    "SHOPERSTOP",
-    "METROBRAND",
-    "VMART",
-    "WESTLIFE",
-    "DEVYANI",
-    "JUBILANT",
-    "SAPPHIRE",
-    "RESTAURANTS",
-    "NYKAA",
-    # ── Real Estate ───────────────────────────────────────────────────────
-    "PRESTIGE",
-    "BRIGADE",
-    "SOBHA",
-    "KOLTEPATIL",
-    "SUNTECK",
-    "GODREJPROP",
-    "PHOENIXLTD",
-    "EMBASSY",
-    "MINDSPACE",
-    # ── Media & Entertainment ────────────────────────────────────────────
-    "ZEEL",
-    "SUNTV",
-    "NETWORK18",
-    "TV18BRDCST",
-    "PVRINOX",
-    "INOXWIND",
-    # ── Logistics & Transportation ────────────────────────────────────────
-    "TCIEXPRESS",
-    "DELHIVERY",
-    "BLUEDART",
-    "GATI",
-    "VRL",
-    "MAHLOG",
-    # ── Specialty Chemicals ───────────────────────────────────────────────
-    "DEEPAKNTR",
-    "FINEORG",
-    "TATACHEM",
-    "GHCL",
-    "GNFC",
-    "AARTI",
-    "AARTIIND",
-    "NOCIL",
-    "ULTRAMARINE",
-    "NEOGEN",
-    "CAMLIN",
-    # ── Agri & Fertilisers ────────────────────────────────────────────────
-    "COROMANDEL",
-    "CHAMBLFERT",
-    "GNFC",
-    "IFFCO",
-    "GSFC",
-    "KRBL",
-    "LT",
-    "BAJAJHINDSG",
-    "DHAMPUR",
-    "BALRAMCHIN",
-    # ── Hotels & Travel ───────────────────────────────────────────────────
-    "IHCL",
-    "EIH",
-    "MAHINDHOLIDAY",
-    "LEMON TREE",
-    "LEMONTREE",
-    "CHALET",
-    "THOMAS COOK",
-    "THOMASCOOK",
-    # ── Telecom & Internet ────────────────────────────────────────────────
-    "MTNL",
-    "INFOEDGE",
-    "JUSTDIAL",
-    "INDIAMART",
-    "MAKEMYTRIP",
-    # ── Defence ──────────────────────────────────────────────────────────
-    "HAL",
-    "BEL",
-    "BEML",
-    "MTAR",
-    "PARAS",
-    "COCHINSHIP",
-    "MDL",
-    "GRSE",
-    "MIDHANI",
-    # ── Diversified / Conglomerates ───────────────────────────────────────
-    "TATAINVEST",
-    "KALYANKJIL",
-    "GOLDBEES",
-    "RITES",
-    "RAILTEL",
-    "MAZAGON",
-    "AETHER",
-    "DXGEAR",
 ]
+
+
+def _load_universe_symbols() -> list[str]:
+    path = Path(__file__).resolve().parent.parent / "data" / "equity_universe.csv"
+    with path.open(encoding="utf-8") as fh:
+        members = [row["symbol"] for row in csv.DictReader(fh)]
+    lead = [s for s in _LEADING_SYMBOLS if s in members]
+    return lead + [s for s in members if s not in set(lead)]
+
+
+NIFTY_500_UNIVERSE: list[str] = _load_universe_symbols()
 
 
 # Strategy E — Medallion-X Statistical Arbitrage (Paper Only)

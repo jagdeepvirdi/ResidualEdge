@@ -1,20 +1,38 @@
 import { useState } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { PanelHeader } from './PanelHeader'
-import type { VolRow } from '../types'
+import type { VolRow, SectorConcentrationRow } from '../types'
 
 interface Props {
   volRows: VolRow[]
-  openOrders: number
+  openOrders: number | null
   killArmed: boolean
   onToggleKill: () => void
   var95?: number        // 1-day 95% portfolio VaR in ₹
   autoHalt?: boolean    // true when circuit breaker fired
   autoHaltReason?: string
+  sectorConcentration?: SectorConcentrationRow[]  // ACTION-038
+  holdingsError?: string  // set when risk checks could not run
+}
+
+function VolSparkline({ history, thr }: { history: number[]; thr: number }) {
+  if (!history || history.length < 2) return null
+  const W = 56, H = 18
+  const maxV = Math.max(thr * 1.2, ...history) || 1
+  const toX = (i: number) => (i / (history.length - 1)) * W
+  const toY = (v: number) => H - (v / maxV) * H
+  const pts = history.map((v, i) => `${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(' ')
+  const thrY = toY(thr).toFixed(1)
+  return (
+    <svg width={W} height={H} style={{ display: 'block' }}>
+      <line x1={0} y1={thrY} x2={W} y2={thrY} stroke="rgba(255,107,107,0.35)" strokeWidth={1} strokeDasharray="2 2" />
+      <polyline points={pts} fill="none" stroke={C.gold} strokeWidth={1.2} strokeLinejoin="round" opacity={0.75} />
+    </svg>
+  )
 }
 
 function VolTable({ volRows }: { volRows: VolRow[] }) {
-  const COL = '1.2fr 1fr 1fr 1fr 0.9fr'
+  const COL = '1.2fr 1fr 1fr 1fr 0.65fr 0.9fr'
   return (
     <div style={{ background: C.bgCard, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden' }}>
       <PanelHeader title="Risk Gatekeeper · Volatility Ceiling & Kelly Sizing" />
@@ -24,6 +42,7 @@ function VolTable({ volRows }: { volRows: VolRow[] }) {
           <span style={{ textAlign: 'right' }}>14d Vol</span>
           <span style={{ textAlign: 'right' }}>Ceiling</span>
           <span style={{ textAlign: 'right' }}>Kelly f*</span>
+          <span style={{ textAlign: 'center' }}>30d Trend</span>
           <span style={{ textAlign: 'right' }}>Status</span>
         </div>
         {volRows.map((v) => {
@@ -45,6 +64,11 @@ function VolTable({ volRows }: { volRows: VolRow[] }) {
                 <span title={kellyLabel === '½K' ? 'Half-Kelly recommended sizing' : 'Full Kelly (informational)'}>{kellySizing.toFixed(2)}</span>
                 {' '}<span style={{ fontSize: 9, color: C.textVeryFaint }}>{kellyLabel}</span>
               </span>
+              <span style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+                {(v.vol_history?.length ?? 0) >= 5
+                  ? <VolSparkline history={v.vol_history!} thr={v.thr} />
+                  : <span style={{ fontSize: 9, color: C.textVeryFaint, fontStyle: 'italic' }}>—</span>}
+              </span>
               <span style={{ textAlign: 'right' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 10, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   <span style={{ width: 6, height: 6, borderRadius: '50%', background: color, display: 'inline-block' }} />
@@ -60,7 +84,7 @@ function VolTable({ volRows }: { volRows: VolRow[] }) {
 }
 
 function KillSwitch({ openOrders, killArmed, onToggleKill, var95, autoHalt, autoHaltReason }: {
-  openOrders: number
+  openOrders: number | null
   killArmed: boolean
   onToggleKill: () => void
   var95?: number
@@ -115,7 +139,7 @@ function KillSwitch({ openOrders, killArmed, onToggleKill, var95, autoHalt, auto
               Confirm System Halt
             </div>
             <div style={{ fontSize: 12.5, color: C.textMuted, lineHeight: 1.65 }}>
-              This will halt all routing, cancel working orders, and flatten both strategies.
+              The order router will refuse every new order until you resume. Orders already at the broker are not cancelled and positions are not closed: do that in Kite.
               Type <span style={{ fontFamily: FONT.mono, color: C.textHigh, fontWeight: 700 }}>HALT</span> to confirm.
             </div>
             <input
@@ -188,7 +212,7 @@ function KillSwitch({ openOrders, killArmed, onToggleKill, var95, autoHalt, auto
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
               <span style={{ fontSize: 11, color: C.textSub }}>Open orders</span>
               <span style={{ fontFamily: FONT.mono, fontSize: 16, color: '#fff', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                {killArmed ? 0 : openOrders}
+                {openOrders ?? '—'}
               </span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3, textAlign: 'right' }}>
@@ -199,7 +223,7 @@ function KillSwitch({ openOrders, killArmed, onToggleKill, var95, autoHalt, auto
             </div>
           </div>
           <div style={{ background: C.bgInset, border: `1px solid rgba(255,255,255,0.06)`, borderRadius: RADIUS.md, padding: '12px 14px', fontSize: 11.5, color: C.textMuted, lineHeight: 1.5 }}>
-            Halts all routing, cancels working orders, and flattens both strategies. Renewal cron continues.
+            Refuses new orders until resumed. Does not cancel broker orders or close positions. Scheduled data jobs continue.
           </div>
           <button
             onClick={handleButtonClick}
@@ -219,18 +243,56 @@ function KillSwitch({ openOrders, killArmed, onToggleKill, var95, autoHalt, auto
   )
 }
 
-export function RiskGatekeeper({ volRows, openOrders, killArmed, onToggleKill, var95, autoHalt, autoHaltReason }: Props) {
+export function RiskGatekeeper({ volRows, openOrders, killArmed, onToggleKill, var95, autoHalt, autoHaltReason, sectorConcentration, holdingsError }: Props) {
+  const breachedSectors = (sectorConcentration ?? []).filter(s => s.breached)
+
   return (
-    <section style={{ display: 'grid', gridTemplateColumns: '1.7fr 1fr', gap: 18, alignItems: 'start' }}>
-      <VolTable volRows={volRows} />
-      <KillSwitch
-        openOrders={openOrders}
-        killArmed={killArmed}
-        onToggleKill={onToggleKill}
-        var95={var95}
-        autoHalt={autoHalt}
-        autoHaltReason={autoHaltReason}
-      />
-    </section>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {holdingsError && (
+        <div role="alert" style={{
+          background: 'rgba(255,107,107,0.12)', border: '1px solid rgba(255,107,107,0.5)',
+          borderRadius: RADIUS.md, padding: '10px 14px',
+        }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: C.red, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+            Risk checks not running
+          </div>
+          <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.55 }}>
+            {holdingsError}. Import your Strategy B holdings to restore the volatility ceiling and circuit breaker.
+          </div>
+        </div>
+      )}
+
+      {/* Sector concentration warning (ACTION-038) */}
+      {breachedSectors.length > 0 && (
+        <div style={{
+          background: 'rgba(255,107,107,0.08)', border: '1px solid rgba(255,107,107,0.3)',
+          borderRadius: RADIUS.md, padding: '10px 14px',
+          display: 'flex', alignItems: 'flex-start', gap: 10,
+        }}>
+          <span style={{ fontSize: 14 }}>⚠</span>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: C.red, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+              Sector Concentration Breach
+            </div>
+            <div style={{ fontSize: 11, color: C.textMuted, lineHeight: 1.55 }}>
+              {breachedSectors.map(s => `${s.sector} (${s.pct.toFixed(1)}%)`).join(', ')} exceeds 30% cap.
+              Correlated sector risk not captured by per-stock vol ceiling.
+            </div>
+          </div>
+        </div>
+      )}
+
+      <section style={{ display: 'grid', gridTemplateColumns: '1.7fr 1fr', gap: 18, alignItems: 'start' }}>
+        <VolTable volRows={volRows} />
+        <KillSwitch
+          openOrders={openOrders}
+          killArmed={killArmed}
+          onToggleKill={onToggleKill}
+          var95={var95}
+          autoHalt={autoHalt}
+          autoHaltReason={autoHaltReason}
+        />
+      </section>
+    </div>
   )
 }

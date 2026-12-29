@@ -201,6 +201,44 @@ def run_gatekeeper(symbols: Sequence[str]) -> list[GatekeeperResult]:
     return results
 
 
+def check_sector_concentration(
+    holdings: list[dict],
+    max_sector_pct: float = 30.0,
+) -> list[dict]:
+    """Check if any sector exceeds max_sector_pct of total portfolio capital.
+
+    Args:
+        holdings: list of dicts with at least 'sector' and 'current_value_rs' keys.
+        max_sector_pct: threshold % — default 30% per ISSUE-055 spec.
+
+    Returns:
+        list of {sector, pct, breached} dicts sorted by pct descending.
+    """
+    total = sum(h.get("current_value_rs") or 0.0 for h in holdings)
+    if total <= 0:
+        return []
+
+    sector_map: dict[str, float] = {}
+    for h in holdings:
+        sec = h.get("sector") or "Unknown"
+        sector_map[sec] = sector_map.get(sec, 0.0) + (h.get("current_value_rs") or 0.0)
+
+    results = []
+    for sec, val in sorted(sector_map.items(), key=lambda x: -x[1]):
+        pct = val / total * 100
+        breached = pct > max_sector_pct
+        if breached:
+            log.warning(
+                "[GATEKEEPER] Sector concentration breach: %s = %.1f%% > %.1f%%",
+                sec,
+                pct,
+                max_sector_pct,
+            )
+        results.append({"sector": sec, "pct": round(pct, 1), "breached": breached})
+
+    return results
+
+
 def compute_portfolio_var(
     holdings: list[dict],
     confidence: float = 0.95,

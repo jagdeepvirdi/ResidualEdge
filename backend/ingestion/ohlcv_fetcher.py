@@ -27,6 +27,7 @@ import config
 from db.connection import get_engine
 from db.models import corporate_actions, equities, fundamentals, ohlcv_raw
 from db.upsert import upsert_rows
+from ingestion.dates import yf_end_date
 from yf_session import get_session
 
 log = logging.getLogger(__name__)
@@ -40,10 +41,6 @@ def _symbols_with_yf() -> list[tuple[str, str]]:
             )
         ).fetchall()
     return [(r.symbol, r.yf_symbol) for r in rows]
-
-
-def _end_date() -> str:
-    return config.DATA_END_DATE or datetime.now().strftime("%Y-%m-%d")
 
 
 def _extract_ohlcv(df: pd.DataFrame, yf_syms: list[str]) -> dict[str, pd.DataFrame]:
@@ -83,7 +80,7 @@ def fetch_ohlcv(
 
     session = get_session()
     batch_size = config.YFINANCE_BATCH_SIZE
-    start, end = config.DATA_START_DATE, _end_date()
+    start, end = config.DATA_START_DATE, yf_end_date()
     total = 0
     n_batches = (len(sym_map) + batch_size - 1) // batch_size
 
@@ -270,9 +267,6 @@ _404_SIGNALS = ("404", "Not Found", "Quote not found")
 # Add entries here whenever a stock is renamed, delisted, or uses a different
 # Yahoo Finance identifier than the standard "<NSE_SYMBOL>.NS" form.
 _YF_SYMBOL_OVERRIDES: dict[str, str | None] = {
-    # Corporate restructuring / demergers / rebrands
-    "TATAMOTORS": "TMCV.NS",  # Demerged; Yahoo Finance tracks CV division as TMCV.NS
-    "ZOMATO": "ETERNAL.NS",  # Rebranded to Eternal Limited; YF ticker is ETERNAL.NS
     # Delisted / suspended
     "VIDEOCONIND": None,  # Videocon Industries — under IBC, suspended/delisted
     "RPOWER": None,  # Reliance Power — long-term trading suspension periods
@@ -378,7 +372,7 @@ def fetch_nse_universe(
         return 0
 
     start = config.DATA_START_DATE  # 2015-01-01 by default — covers COVID drawdown
-    end = _end_date()
+    end = yf_end_date()
 
     session = get_session()
     batch_size = config.YFINANCE_BATCH_SIZE

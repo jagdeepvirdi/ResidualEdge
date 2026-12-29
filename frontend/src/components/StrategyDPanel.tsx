@@ -1,3 +1,4 @@
+import { authFetch } from '../api'
 import { useState, useEffect } from 'react'
 import { C, FONT, RADIUS } from '../theme'
 import { ContextStrip } from './ContextStrip'
@@ -98,6 +99,30 @@ const MOCK_BRAHMA_STOCKS: BrahmaStock[] = [
   }
 ]
 
+function MiniSparkline({ history }: { history?: number[] }) {
+  if (!history || history.length < 2) return <span style={{ color: C.textVeryFaint, fontSize: 9 }}>—</span>
+  const W = 36, H = 14, gap = 2
+  const barW = (W - gap * (history.length - 1)) / history.length
+  const min = Math.min(...history)
+  const max = Math.max(...history, min + 1)
+  const range = max - min
+  const lastVal = history[history.length - 1]
+  const prevVal = history[history.length - 2]
+  const trendColor = lastVal >= prevVal ? '#34d27b' : '#ff6b6b'
+  return (
+    <svg width={W} height={H} style={{ overflow: 'visible', display: 'block' }}>
+      {history.map((v, i) => {
+        const h = Math.max(2, ((v - min) / range) * (H - 2) + 2)
+        const x = i * (barW + gap)
+        return (
+          <rect key={i} x={x} y={H - h} width={barW} height={h} rx={1}
+            fill={i === history.length - 1 ? trendColor : 'rgba(255,255,255,0.14)'} />
+        )
+      })}
+    </svg>
+  )
+}
+
 export function StrategyDPanel() {
   const [stocks, setStocks] = useState<BrahmaStock[]>(MOCK_BRAHMA_STOCKS)
   const [selectedStock, setSelectedStock] = useState<BrahmaStock>(MOCK_BRAHMA_STOCKS[0])
@@ -106,6 +131,9 @@ export function StrategyDPanel() {
   const [sortField, setSortField] = useState<'score' | 'ticker' | 'order_book_cr' | 'pe_ratio'>('score')
   const [sortAsc, setSortAsc] = useState<boolean>(false)
   const [showScoreCalc, setShowScoreCalc] = useState<boolean>(false)
+  const [lastUpdated, setLastUpdated] = useState<string>('')
+  const [isLiveData, setIsLiveData] = useState<boolean>(false)
+  const [telegramConfigured, setTelegramConfigured] = useState<boolean>(false)
 
   // Pipeline status for Strategy D
   const [dStages, setDStages] = useState<Record<string, PipelineStatus>>({
@@ -127,6 +155,7 @@ export function StrategyDPanel() {
             category: (item.bottleneck_category || 'Other') as BottleneckCategory,
             datacenter_exposure: !!item.datacenter_exposure,
             capacity_mw_announced: item.capacity_mw_announced ?? 0,
+            capacity_mw_commissioned: item.capacity_mw_commissioned ?? undefined,
             order_book_cr: item.order_book_cr ?? 0,
             confidence: item.confidence_score ?? 0,
             pe_ratio: item.pe_ratio ?? 0,
@@ -134,10 +163,13 @@ export function StrategyDPanel() {
             evidence_snippet: item.text_evidence,
             management_quote: item.management_quote || undefined,
             score_delta_qoq: item.score_delta_qoq || undefined,
+            score_history: Array.isArray(item.score_history) ? item.score_history : undefined,
           }))
           setStocks(mapped)
-          // Default selection to first stock (highest score)
           setSelectedStock(mapped[0])
+          setLastUpdated(d.last_updated || '')
+          setIsLiveData(true)
+          setTelegramConfigured(!!d.telegram_configured)
         }
       }
     } catch (err) {
@@ -191,7 +223,7 @@ export function StrategyDPanel() {
     setDStages(reset)
 
     try {
-      const res = await fetch('http://localhost:8765/brahma/run', { method: 'POST' })
+      const res = await authFetch('http://localhost:8765/brahma/run', { method: 'POST' })
       if (!res.ok) throw new Error('Failed to start Brahma-AI pipeline')
     } catch (err) {
       console.error(err)
@@ -242,7 +274,7 @@ export function StrategyDPanel() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      
+
       {/* Advisory warning banner */}
       <div style={{
         background: 'rgba(255,107,107,0.06)',
@@ -266,23 +298,51 @@ export function StrategyDPanel() {
             </span>
           </div>
         </div>
-        <button
-          onClick={triggerPipeline}
-          disabled={running}
-          style={{
-            background: running ? 'rgba(96,165,250,0.1)' : '#60a5fa',
-            border: 'none',
-            color: running ? C.textSub : C.bgRoot,
-            borderRadius: RADIUS.sm,
-            padding: '8px 16px',
-            fontSize: 12,
-            fontWeight: 700,
-            cursor: running ? 'not-allowed' : 'pointer',
-            transition: 'background 0.2s',
-          }}
-        >
-          {running ? 'Running Scraper...' : 'Run Scraper Pipeline'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {/* Live/Mock data indicator (ACTION-020) */}
+          <span style={{
+            fontSize: 9.5, padding: '2px 8px', borderRadius: 999, fontWeight: 700, letterSpacing: '0.05em',
+            background: isLiveData ? 'rgba(52,210,123,0.1)' : 'rgba(255,107,107,0.08)',
+            border: `1px solid ${isLiveData ? 'rgba(52,210,123,0.3)' : 'rgba(255,107,107,0.2)'}`,
+            color: isLiveData ? '#34d27b' : '#ff6b6b',
+          }}>
+            {isLiveData ? 'SAVED FILE' : 'MOCK DATA'}
+          </span>
+
+          {/* Telegram status chip (ACTION-028) */}
+          <span style={{
+            fontSize: 9.5, padding: '2px 8px', borderRadius: 999, fontWeight: 600, letterSpacing: '0.04em',
+            background: telegramConfigured ? 'rgba(96,165,250,0.1)' : 'rgba(255,255,255,0.04)',
+            border: `1px solid ${telegramConfigured ? 'rgba(96,165,250,0.3)' : C.border}`,
+            color: telegramConfigured ? '#60a5fa' : C.textVeryFaint,
+          }}>
+            {telegramConfigured ? 'TG Alerts Active' : 'TG Not Configured'}
+          </span>
+
+          {lastUpdated && (
+            <span style={{ fontSize: 10, color: C.textVeryFaint, fontFamily: FONT.mono }}>
+              Updated {lastUpdated}
+            </span>
+          )}
+
+          <button
+            onClick={triggerPipeline}
+            disabled={running}
+            style={{
+              background: running ? 'rgba(96,165,250,0.1)' : '#60a5fa',
+              border: 'none',
+              color: running ? C.textSub : C.bgRoot,
+              borderRadius: RADIUS.sm,
+              padding: '8px 16px',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: running ? 'not-allowed' : 'pointer',
+              transition: 'background 0.2s',
+            }}
+          >
+            {running ? 'Running Scraper...' : 'Run Scraper Pipeline'}
+          </button>
+        </div>
       </div>
 
       {/* Collapsible Context Description Row */}
@@ -364,10 +424,10 @@ export function StrategyDPanel() {
 
       {/* Main Grid Section */}
       <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1.6fr', gap: 18, alignItems: 'start' }}>
-        
+
         {/* Left Column: Leaderboard and Hype Risks */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          
+
           {/* Leaderboard Card */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h3 style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textHigh, margin: 0 }}>
@@ -438,6 +498,7 @@ export function StrategyDPanel() {
                     <th style={{ padding: '10px 14px', textAlign: 'right' }} onClick={() => handleSort('score')}>
                       Infra Score {sortField === 'score' && (sortAsc ? '▲' : '▼')}
                     </th>
+                    <th style={{ padding: '10px 14px', textAlign: 'center' }}>4Q Trend</th>
                     <th style={{ padding: '10px 14px', textAlign: 'right' }} onClick={() => handleSort('order_book_cr')}>
                       Order Book {sortField === 'order_book_cr' && (sortAsc ? '▲' : '▼')}
                     </th>
@@ -451,12 +512,12 @@ export function StrategyDPanel() {
                     const isSelected = selectedStock.ticker === s.ticker
                     const catColor = CATEGORY_COLOR[s.category]
                     const scoreColor = s.score >= 70 ? '#34d27b' : s.score >= 40 ? '#f0b429' : '#ff6b6b'
-                    
+
                     return (
-                      <tr 
-                        key={s.ticker} 
+                      <tr
+                        key={s.ticker}
                         onClick={() => setSelectedStock(s)}
-                        style={{ 
+                        style={{
                           borderBottom: `1px solid rgba(255,255,255,0.03)`,
                           cursor: 'pointer',
                           background: isSelected ? 'rgba(96,165,250,0.06)' : 'transparent',
@@ -473,6 +534,14 @@ export function StrategyDPanel() {
                               <span title="Software Hype Trap Alert" style={{ color: '#ff6b6b', fontSize: 11, cursor: 'help' }}>⚠️</span>
                             )}
                           </div>
+                          {/* Commissioned MW sub-line (ACTION-021) */}
+                          {s.capacity_mw_announced > 0 && (
+                            <div style={{ fontSize: 9, color: C.textVeryFaint, fontFamily: FONT.mono, marginTop: 2 }}>
+                              {(s.capacity_mw_commissioned ?? 0) > 0
+                                ? <span><span style={{ color: '#34d27b' }}>{s.capacity_mw_commissioned}</span>/{s.capacity_mw_announced} MW</span>
+                                : `${s.capacity_mw_announced} MW`}
+                            </div>
+                          )}
                         </td>
                         <td style={{ padding: '11px 14px' }}>
                           <span style={{
@@ -485,6 +554,10 @@ export function StrategyDPanel() {
                         </td>
                         <td style={{ padding: '11px 14px', textAlign: 'right', fontFamily: FONT.mono, fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: scoreColor }}>
                           {s.score.toFixed(1)}
+                        </td>
+                        {/* QoQ 4-quarter sparkline (ACTION-022) */}
+                        <td style={{ padding: '11px 14px', textAlign: 'center' }}>
+                          <MiniSparkline history={s.score_history} />
                         </td>
                         <td style={{ padding: '11px 14px', textAlign: 'right', fontFamily: FONT.mono, fontVariantNumeric: 'tabular-nums', color: C.textSub }}>
                           {s.order_book_cr > 0 ? `₹${s.order_book_cr.toLocaleString('en-IN')}Cr` : '—'}
@@ -517,7 +590,7 @@ export function StrategyDPanel() {
               <span style={{ fontSize: 11, color: C.textSub, lineHeight: 1.5 }}>
                 Companies with high valuation multiples (P/E &gt; 80) referencing AI keywords heavily in filings, while registering <strong>zero MW capacity expansion</strong> and minimal capital expenditure.
               </span>
-              
+
               {highHypeList.length === 0 ? (
                 <div style={{ padding: '12px 0', textAlign: 'center', color: '#34d27b', fontSize: 11.5, fontWeight: 600 }}>
                   ✓ No stocks flagged in high hype trap territory.
@@ -549,7 +622,7 @@ export function StrategyDPanel() {
 
         {/* Right Column: Bottleneck Map, Selected Details & Hypothetical Allocation */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          
+
           {/* The Bottleneck Map */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h3 style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: C.textHigh, margin: 0 }}>
@@ -567,7 +640,7 @@ export function StrategyDPanel() {
               <span style={{ fontSize: 11, color: C.textSub, lineHeight: 1.45 }}>
                 Current distribution of planned high-density power capacity (MW) across supply chain components:
               </span>
-              
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {bottleneckStats.map(b => {
                   const pct = (b.totalCapacity / maxCapacity) * 100

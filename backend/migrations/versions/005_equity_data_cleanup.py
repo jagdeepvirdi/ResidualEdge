@@ -67,7 +67,7 @@ def upgrade() -> None:
     for sym, delist_date, reason in merged:
         op.execute(f"""
             UPDATE equities
-            SET is_active = 0,
+            SET is_active = FALSE,
                 delisting_date   = '{delist_date}',
                 delisting_reason = '{reason}'
             WHERE symbol = '{sym}'
@@ -104,7 +104,7 @@ def upgrade() -> None:
     for sym, delist_date, reason in renamed:
         op.execute(f"""
             UPDATE equities
-            SET is_active = 0,
+            SET is_active = FALSE,
                 delisting_date   = '{delist_date}',
                 delisting_reason = '{reason}'
             WHERE symbol = '{sym}'
@@ -120,7 +120,7 @@ def upgrade() -> None:
     for sym, reason in not_listed:
         op.execute(f"""
             UPDATE equities
-            SET is_active = 0,
+            SET is_active = FALSE,
                 delisting_reason = '{reason}'
             WHERE symbol = '{sym}'
         """)
@@ -142,7 +142,7 @@ def upgrade() -> None:
     for sym, reason in bad_symbols:
         op.execute(f"""
             UPDATE equities
-            SET is_active = 0,
+            SET is_active = FALSE,
                 delisting_reason = '{reason}'
             WHERE symbol = '{sym}'
         """)
@@ -198,7 +198,7 @@ def downgrade() -> None:
     syms = ", ".join(f"'{s}'" for s in reactivate)
     op.execute(f"""
         UPDATE equities
-        SET is_active = 1, delisting_date = NULL, delisting_reason = NULL
+        SET is_active = TRUE, delisting_date = NULL, delisting_reason = NULL
         WHERE symbol IN ({syms})
     """)
 

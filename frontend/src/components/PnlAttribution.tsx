@@ -1,12 +1,13 @@
 import { C, FONT, RADIUS } from '../theme'
 
 interface Props {
-  pnl_a: number
-  pnl_b: number
-  capital_b: number
+  pnl_a: number | null
+  pnl_b: number | null
+  capital_b: number | null
 }
 
-function fmtPnl(n: number): { str: string; color: string } {
+function fmtPnl(n: number | null): { str: string; color: string } {
+  if (n == null) return { str: '—', color: C.textMuted }
   const sign = n >= 0 ? '+' : ''
   const abs = Math.abs(Math.round(n))
   const str = `${sign}₹${abs.toLocaleString('en-IN')}`
@@ -22,8 +23,8 @@ function Column({
   badge: string
   badgeColor: string
   badgeBg: string
-  pnl: number
-  capital: number
+  pnl: number | null
+  capital: number | null
   method: string
   positions: string
   safetyNote: string
@@ -54,7 +55,7 @@ function Column({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
           <span style={{ color: C.textSub }}>Capital deployed</span>
-          <span style={{ fontFamily: FONT.mono, color: C.textMuted }}>₹{Math.round(capital).toLocaleString('en-IN')}</span>
+          <span style={{ fontFamily: FONT.mono, color: C.textMuted }}>{capital == null ? '—' : `₹${Math.round(capital).toLocaleString('en-IN')}`}</span>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
           <span style={{ color: C.textSub }}>Method</span>
