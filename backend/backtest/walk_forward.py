@@ -31,7 +31,7 @@ from backtest.analytics import max_drawdown
 from backtest.costs import compute_round_trip_cost_pct, compute_slippage_pct
 from db.connection import get_engine
 from db.models import corporate_actions, ohlcv_raw
-from normalizer.corporate_actions import DEMERGER_EX_DATES
+from normalizer.corporate_actions import DEMERGER_EX_DATES, repair_yahoo_splice
 from strategy_b.features import StockFeatures, _div_features, _price_features
 from strategy_b.rebalancer import _enforce_weight_caps
 from strategy_b.scorer import score_stocks
@@ -559,6 +559,7 @@ def load_market() -> Market:
         frame = group.set_index("day").sort_index()[
             ["open", "close", "adj_close", "volume"]
         ]
+        frame = repair_yahoo_splice(frame, str(symbol))
         prices[str(symbol)] = frame.loc[drop_bad_ticks(frame["close"]).index]
 
     divs["ex_date"] = pd.to_datetime(divs["ex_date"])

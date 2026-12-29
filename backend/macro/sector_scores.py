@@ -29,7 +29,7 @@ from publisher import publish_event
 
 log = logging.getLogger(__name__)
 
-_POLICY_PATH = Path("data/config/macro_policy.json")
+_POLICY_PATH = Path(__file__).parents[2] / "data" / "config" / "macro_policy.json"
 _REGIME_PATH = Path("data/signals/sector_regime.json")
 
 

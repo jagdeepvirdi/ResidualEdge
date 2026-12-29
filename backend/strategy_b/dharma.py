@@ -17,6 +17,7 @@ Computes a 0–1 Dharma score per symbol combining:
 Final dharma_score = 0.6 × buffett_score + 0.4 × legend_score  ∈ [0, 1]
 Returns 0.0 for any symbol with no fundamentals data and no legend coverage.
 """
+
 from __future__ import annotations
 
 import json
@@ -26,18 +27,17 @@ from pathlib import Path
 import numpy as np
 from sqlalchemy import select
 
-import config
 from db.connection import get_engine
 from db.models import fundamentals as fundamentals_table
 
 log = logging.getLogger(__name__)
 
-_LEGEND_PATH = Path("data/config/legend_holdings.json")
+_LEGEND_PATH = Path(__file__).parents[2] / "data" / "config" / "legend_holdings.json"
 
 _BUFFETT_WEIGHT = 0.6
-_LEGEND_WEIGHT  = 0.4
-_LEGEND_KEYS    = ["RJ", "VK", "DK", "AK", "RD"]
-_LEGEND_PER_HIT = 1.0 / len(_LEGEND_KEYS)   # = 0.2 per investor
+_LEGEND_WEIGHT = 0.4
+_LEGEND_KEYS = ["RJ", "VK", "DK", "AK", "RD"]
+_LEGEND_PER_HIT = 1.0 / len(_LEGEND_KEYS)  # = 0.2 per investor
 
 
 # ---------------------------------------------------------------------------
@@ -54,7 +54,10 @@ def _load_legend() -> dict[str, set[str]]:
         return _legend_cache
 
     if not _LEGEND_PATH.exists():
-        log.warning("legend_holdings.json not found at %s — legend sub-score will be 0.0", _LEGEND_PATH)
+        log.warning(
+            "legend_holdings.json not found at %s — legend sub-score will be 0.0",
+            _LEGEND_PATH,
+        )
         _legend_cache = {k: set() for k in _LEGEND_KEYS}
         return _legend_cache
 
@@ -62,9 +65,15 @@ def _load_legend() -> dict[str, set[str]]:
         raw = json.loads(_LEGEND_PATH.read_text(encoding="utf-8"))
         _legend_cache = {k: set(raw.get(k, [])) for k in _LEGEND_KEYS}
         total = sum(len(v) for v in _legend_cache.values())
-        log.info("Legend holdings loaded: %d entries across %d investors", total, len(_LEGEND_KEYS))
+        log.info(
+            "Legend holdings loaded: %d entries across %d investors",
+            total,
+            len(_LEGEND_KEYS),
+        )
     except (json.JSONDecodeError, OSError) as exc:
-        log.warning("Could not parse legend_holdings.json (%s) — defaulting to empty", exc)
+        log.warning(
+            "Could not parse legend_holdings.json (%s) — defaulting to empty", exc
+        )
         _legend_cache = {k: set() for k in _LEGEND_KEYS}
 
     return _legend_cache
@@ -73,6 +82,7 @@ def _load_legend() -> dict[str, set[str]]:
 # ---------------------------------------------------------------------------
 # Buffett scoring helpers  (each returns 0.0–1.0)
 # ---------------------------------------------------------------------------
+
 
 def _score_roe(roe: float | None) -> float | None:
     """Higher ROE = better. Anchor: 0% → 0.0; 10% → 0.5; ≥ 20% → 1.0."""
@@ -96,10 +106,10 @@ def _score_de(de: float | None) -> float | None:
     if de >= 2.0:
         return 0.0
     if de <= 0.5:
-        return 1.0 - de / 0.5 * 0.25       # 1.0 → 0.75
+        return 1.0 - de / 0.5 * 0.25  # 1.0 → 0.75
     if de <= 1.0:
-        return 0.75 - (de - 0.5) / 0.5 * 0.25   # 0.75 → 0.5
-    return 0.5 - (de - 1.0) / 1.0 * 0.5          # 0.5 → 0.0
+        return 0.75 - (de - 0.5) / 0.5 * 0.25  # 0.75 → 0.5
+    return 0.5 - (de - 1.0) / 1.0 * 0.5  # 0.5 → 0.0
 
 
 def _score_pe(pe: float | None) -> float | None:
@@ -113,8 +123,8 @@ def _score_pe(pe: float | None) -> float | None:
     if pe >= 40:
         return 0.0
     if pe <= 25:
-        return 1.0 - (pe - 10) / 15 * 0.5    # 1.0 → 0.5
-    return 0.5 - (pe - 25) / 15 * 0.5         # 0.5 → 0.0
+        return 1.0 - (pe - 10) / 15 * 0.5  # 1.0 → 0.5
+    return 0.5 - (pe - 25) / 15 * 0.5  # 0.5 → 0.0
 
 
 def _score_fcf_yield(fcf: float | None) -> float | None:
@@ -137,7 +147,7 @@ def _score_promoter(pct: float | None) -> float | None:
     # pct stored as fraction (e.g. 0.60 = 60%) or as percent? Check fundamentals schema.
     # Schema: promoter_pct Numeric(8,4) — assuming stored as percent (e.g. 60.0 = 60%)
     # Normalise to fraction if needed.
-    if pct > 1.5:   # stored as percent
+    if pct > 1.5:  # stored as percent
         pct = pct / 100.0
     if pct <= 0.20:
         return 0.0
@@ -188,6 +198,7 @@ def _buffett_score(
 # Public API
 # ---------------------------------------------------------------------------
 
+
 def compute_dharma_scores(symbols: list[str]) -> dict[str, float]:
     """
     Batch-compute Dharma scores for all requested symbols.
@@ -216,7 +227,9 @@ def compute_dharma_scores(symbols: list[str]) -> dict[str, float]:
                 .order_by(fundamentals_table.c.trade_date.desc())
             ).fetchall()
     except Exception as exc:
-        log.warning("Dharma: fundamentals DB query failed (%s) — all scores default to 0.0", exc)
+        log.warning(
+            "Dharma: fundamentals DB query failed (%s) — all scores default to 0.0", exc
+        )
         return {}
 
     # Keep only the latest row per symbol
@@ -226,12 +239,16 @@ def compute_dharma_scores(symbols: list[str]) -> dict[str, float]:
         if r.symbol not in seen:
             seen.add(r.symbol)
             fund_map[r.symbol] = {
-                "roe":         float(r.roe)          if r.roe          is not None else None,
-                "de_ratio":    float(r.de_ratio)     if r.de_ratio     is not None else None,
-                "pe_ratio":    float(r.pe_ratio)     if r.pe_ratio     is not None else None,
-                "fcf_yield":   float(r.fcf_yield)    if r.fcf_yield    is not None else None,
-                "promoter_pct":float(r.promoter_pct) if r.promoter_pct is not None else None,
-                "eps_growth_5y":float(r.eps_growth_5y)if r.eps_growth_5y is not None else None,
+                "roe": float(r.roe) if r.roe is not None else None,
+                "de_ratio": float(r.de_ratio) if r.de_ratio is not None else None,
+                "pe_ratio": float(r.pe_ratio) if r.pe_ratio is not None else None,
+                "fcf_yield": float(r.fcf_yield) if r.fcf_yield is not None else None,
+                "promoter_pct": float(r.promoter_pct)
+                if r.promoter_pct is not None
+                else None,
+                "eps_growth_5y": float(r.eps_growth_5y)
+                if r.eps_growth_5y is not None
+                else None,
             }
 
     # ----- Load legend holdings --------------------------------------------
@@ -261,6 +278,7 @@ def compute_dharma_scores(symbols: list[str]) -> dict[str, float]:
     covered = sum(1 for sym in symbols if sym in fund_map)
     log.info(
         "Dharma scores computed: %d/%d symbols had fundamentals data",
-        covered, len(symbols),
+        covered,
+        len(symbols),
     )
     return result
