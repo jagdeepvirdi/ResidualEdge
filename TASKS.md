@@ -74,7 +74,7 @@ NSE's MCP server, checked 2026-12-28: 7,218 symbols, 2021-12-28 to today, **unad
 
 ### Honest backtests
 
-- [x] **Apply `strategy-b-walk-forward.patch`** and run it on the real database. *(2026-12-29: patch not found, so written from scratch: `python -m backtest.walk_forward`. Result, 2017 to 2026-12-29: **failed the pass marks** (2 of 5). 9.28% a year against 13.13% for NIFTYBEES; beat it in 3 of 10 years; behind without its best year; largest fall 29% against 36%; top 3 stocks 30% of profit.)* *(2026-12-29: rerun after the 1 January price fix: 9.33% a year, still failed.)*
+- [x] **Apply `strategy-b-walk-forward.patch`** and run it on the real database. *(2026-12-29: patch not found, so written from scratch: `python -m backtest.walk_forward`. Result, 2017 to 2026-12-29: **failed the pass marks** (2 of 5). 9.28% a year against 13.13% for NIFTYBEES; beat it in 3 of 10 years; behind without its best year; largest fall 29% against 36%; top 3 stocks 30% of profit.)* *(2026-12-29: rerun after the 1 January price fix: 9.33% a year, still failed. Without the duplicate tickers: 8.86% against 13.13%, ahead in 4 of 10 years; still failed.)*
 **Walk-forward pass marks** (agreed 2026-12-29, before any result was seen; all after costs and tax; 2017 to date, ₹25,000, no top-ups; all must pass):
 
 1. Yearly return at least 3 points above Nifty.
@@ -95,10 +95,10 @@ NSE's MCP server, checked 2026-12-28: 7,218 symbols, 2021-12-28 to today, **unad
 
 - [ ] **Point-in-time universe,** including delisted names.
 - [ ] **Make live scoring match the backtest.** Legend holdings, FII z-scores and macro tilts are today-only: remove them or start storing their history.
-- [ ] **Realistic small-account backtest:** whole shares, actual capital and top-ups, brokerage, statutory and demat charges, slippage and tax.
+- [x] **Realistic small-account backtest:** whole shares, actual capital and top-ups, brokerage, statutory and demat charges, slippage and tax. *(2026-12-29: run with top-ups, outside the pass marks. ₹10,000 a month: ₹27.8 lakh against ₹21.2 lakh for NIFTYBEES on ₹12.15 lakh put in; 13.5% a year against 13.1%. ₹20,000 a month: ₹55.2 lakh against ₹41.4 lakh. Ahead in only 4 of 10 years, and behind without the best year.)*
 - [ ] **Benchmark against Nifty 50 Total Return.** *(2026-12-29: the walk-forward uses NIFTYBEES as a stand-in and accepts `--benchmark-csv`. Not yet run against the index itself.)*
 - [ ] **Park C, D and E** under a labelled experiments area in the UI until B is proven.
-- [x] **Strategy A and E out of sample:** choose pairs and hedge ratios from past data only, include costs. *(2026-12-29: `python -m backtest.long_short`. **Both failed**, 2 of 7 marks each, 2019 to date. A: -2.1% a year; 4.6 lakh profit before 5.7 lakh costs. E: -2.7% a year; 0.3 lakh before 2.3 lakh costs.)*
+- [x] **Strategy A and E out of sample:** choose pairs and hedge ratios from past data only, include costs. *(2026-12-29: `python -m backtest.long_short`. **Both failed**, 2 of 7 marks each, 2019 to date. A: -2.0% a year; 4.7 lakh profit before 5.8 lakh costs. E: -2.7% a year; 0.3 lakh before 2.3 lakh costs.)*
 - [ ] **Fix Strategy E's stop-loss.** `compute_signals` checks entry before stop, so `STOP` is never produced.
 - [ ] **Strategy A has no sectors to work with:** `equities.sector` is filled for 2 of 582 stocks, so live pairing is close to empty.
 
